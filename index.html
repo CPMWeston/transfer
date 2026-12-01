@@ -84,6 +84,9 @@
     font-weight:800;letter-spacing:.08em;padding:4px 10px;border-radius:999px;display:none;align-items:center;gap:6px}
   .cambox.scanning .live-dot{display:inline-flex}
   .btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  /* Captured-photo decision row: Cancel on one side, OK on the other */
+  .okcancel{flex-wrap:nowrap;justify-content:space-between}
+  .okcancel .btn{flex:1 1 0}
   .btn{appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--ink);
     border-radius:12px;padding:10px 16px;font-size:25px;font-weight:700;cursor:pointer;min-height:56px;
     display:inline-flex;align-items:center;gap:8px;justify-content:center}
@@ -149,6 +152,14 @@
     padding:5px 8px;border-radius:0 0 9px 0;max-width:96%}
   .transferhint{font-size:22px;color:var(--ink2);margin-top:6px}
   .transferhint b{color:var(--red)}
+  /* Section (multi-photo) capture: thumbnails of the report sections */
+  .sthumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .sthumb{position:relative;width:76px;height:96px;border-radius:10px;overflow:hidden;border:2px solid var(--line);flex:none;background:var(--surface2)}
+  .sthumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .sthumb .sx{position:absolute;top:2px;right:2px;width:30px;height:30px;min-height:0;border-radius:999px;border:none;
+    background:rgba(0,0,0,.72);color:#fff;font-size:19px;line-height:1;cursor:pointer;padding:0}
+  .sthumb .slab{position:absolute;left:4px;bottom:3px;background:rgba(0,0,0,.72);color:#fff;font-size:16px;font-weight:800;
+    border-radius:6px;padding:1px 6px}
   input.captured{border-color:var(--ok) !important;background:var(--ok-soft) !important}
   /* Best rear-camera look, copied from the phone's Camera app:
      NOIR high-contrast black-and-white so print reads sharp. */
@@ -209,6 +220,24 @@
     padding:11px 16px;border-radius:12px;font-weight:700;font-size:24px;opacity:0;pointer-events:none;transition:.25s;z-index:50;
     max-width:92vw;text-align:center}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* User guide — "?" button in the hero, full-screen sheet over the app */
+  .hero{position:relative}
+  .guidebtn{position:absolute;top:12px;right:12px;width:52px;height:52px;min-height:52px;border-radius:999px;
+    border:2px solid rgba(255,255,255,.65);background:rgba(255,255,255,.18);color:#fff;font-size:32px;font-weight:800;
+    cursor:pointer;line-height:1;display:grid;place-items:center;padding:0;font-family:inherit}
+  .guidebtn:active{transform:translateY(1px)}
+  .guide-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow-y:auto;
+    display:flex;align-items:flex-start;justify-content:center;padding:14px 10px 28px}
+  .guide-sheet{background:var(--surface);color:var(--ink);border-radius:20px;box-shadow:var(--shadow);
+    max-width:760px;width:100%;padding:16px}
+  .guide-sheet h2{font-size:34px;margin:0;font-weight:800}
+  .guide-sheet h3{font-size:27px;margin:18px 0 4px;font-weight:800}
+  .guide-sheet p,.guide-sheet li{font-size:23px;line-height:1.4}
+  .guide-sheet p{margin:4px 0}
+  .guide-sheet ol,.guide-sheet ul{margin:4px 0;padding-left:28px}
+  .guide-sheet li{margin:5px 0}
+  .guide-sheet .gclose{margin-top:16px;width:100%}
   .flash{animation:flash .5s}
   @keyframes flash{0%{box-shadow:0 0 0 6px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 
@@ -259,8 +288,9 @@
 <div class="wrap">
 
   <header class="hero">
+    <button class="guidebtn" id="btnGuide" type="button" aria-label="Open the user guide">?</button>
     <p class="kicker">Warehouse 20</p>
-    <h1>Transfer</h1>
+    <h1>LOAD TRANSFER</h1>
     <div class="meta">
       <span class="chip">Transfer <b id="mTransfer">—</b></span>
       <span class="chip">WH <b id="mRoute">— → —</b></span>
@@ -285,7 +315,6 @@
       <h2>Open transfers (<span id="openCount">1</span>)</h2>
       <button class="btn primary" id="btnAddTransfer" type="button">+ Add transfer</button>
     </div>
-    <p class="sub" style="margin:4px 0 0">Tap a transfer to switch to it — each one keeps its own report, skids and loaded progress.</p>
     <div class="tlist" id="transferList"></div>
   </section>
 
@@ -314,12 +343,22 @@
     </div>
     <canvas id="canvas1" class="hidden"></canvas>
 
-    <div class="btnrow">
-      <button class="btn primary big hidden" id="btnSnap1" type="button">Capture</button>
+    <div class="btnrow okcancel hidden" id="capActions">
+      <button class="btn danger big" id="btnCapCancel" type="button">Cancel</button>
+      <button class="btn primary big" id="btnCapOk" type="button">OK</button>
+    </div>
+    <div id="multiBar" class="hidden">
+      <div class="sthumbs" id="sectionThumbs"></div>
+      <div class="status" id="sectionCount" style="margin-top:4px">Section photos: 0 of 4</div>
+      <div class="btnrow">
+        <button class="btn" id="btnAddSection" type="button">Add next section</button>
+        <button class="btn primary" id="btnReadSections" type="button" disabled>Read sections</button>
+        <button class="btn danger" id="btnClearSections" type="button">Clear</button>
+      </div>
     </div>
     <div class="filepick">
       <label for="fileReport">Or pick a photo or PDF report</label>
-      <input type="file" id="fileReport" accept="image/*,.pdf,application/pdf" />
+      <input type="file" id="fileReport" accept="image/*,.pdf,application/pdf" multiple />
     </div>
     <div class="filepick">
       <label for="fileResume">Resume a saved transfer</label>
@@ -369,7 +408,7 @@
     </details>
 
     <div class="btnrow">
-      <button class="btn primary big" id="btnToStep2" type="button" disabled>Start reading →</button>
+      <button class="btn primary big" id="btnToStep2" type="button" disabled>Start Loading →</button>
     </div>
   </section>
 
@@ -473,6 +512,68 @@
   </section>
 
 </div>
+
+<!-- ============ USER GUIDE ============ -->
+<div class="guide-overlay hidden" id="guideOverlay" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <div class="guide-sheet">
+    <h2 id="guideTitle">User guide</h2>
+    <p>Transfer checks a shipping report against the skids you actually load. Work through the three steps: capture the report, read each skid tag as it goes on the trailer, then finish and file the list.</p>
+
+    <h3>Step 1 — Capture the report</h3>
+    <ol>
+      <li>Tap the camera box to open the camera. Keep the whole page inside the frame — the <b>Transfer # prints at the top-left corner</b> and must stay in shot.</li>
+      <li>Use the zoom (.5 / 1× / 2 / 3, or the Fine slider) so the print fills the frame, then <b>tap the camera screen</b> to take the photo. The photo appears with <b>Cancel</b> on one side and <b>OK</b> on the other: tap <b>OK</b> and the app reads everything it needs from the photo; tap <b>Cancel</b> and the photo is thrown away and the camera opens again so you can take it over.</li>
+      <li><b>Long skid list?</b> Pick <b>2 to 4 close-up photos</b> of the report at once under “Or pick a photo or PDF report” — top to bottom, overlapping a row or two between sections — and they are kept as sections. Nothing reads on its own — when your sections are in, tap <b>Read sections</b> to read them together, and <b>Add next section</b> opens the camera to add one more (tap the camera screen, then <b>OK</b>). A row read twice is merged, not doubled — close-ups stay sharp where one whole-page photo would read blurry.</li>
+      <li>No paper copy? Pick a <b>photo or a PDF</b> instead — a PDF reads its text exactly, with no camera involved.</li>
+      <li>Check the result: transfer number, ship date, warehouses, and every skid row (PID, best-before, qty). Fix anything wrong by tapping the field, add a missing row with <b>+ Add row</b>, then tap <b>Start Loading</b>.</li>
+    </ol>
+
+    <h3>Step 2 — Read the skid IDs</h3>
+    <ol>
+      <li>Tap <b>Start reading</b> and point the camera at the <b>printed 7-digit number</b> on each skid tag. The camera reads the number as text — it is not a barcode scan, and there is no shutter to tap; every read is checked at once.</li>
+      <li><b>Green banner + correct sound</b> = the skid is on this report and is now marked loaded. <b>Red banner + error sound</b> = rejected — that skid is not on this transfer. Every read lands in the <b>Loaded</b>, <b>To load</b>, or <b>Rejected</b> list.</li>
+      <li>Tag too small or too far? Use the zoom. Keep the tag flat and inside the frame.</li>
+      <li>You can also <b>type the PID</b> and tap <b>Check</b>, or <b>say the 7-digit number out loud</b> — voice input runs automatically while reading (the <b>Voice</b> button turns it off).</li>
+      <li><b>Test ✓</b> and <b>Test ✗</b> play the two sounds so you know them before you start. Sounds play at maximum — keep the phone volume up too.</li>
+    </ol>
+
+    <h3>Step 3 — Finish and file it</h3>
+    <ol>
+      <li>When every skid is loaded — or you're done — tap <b>Finish</b>. The sheet shows how many skids and cases were loaded and lists any <b>missing</b> skids. Check missing skids before the trailer leaves.</li>
+      <li>Save the finished file: on iPhone tap <b>“Save to CPM Files / WMS”</b> and file it into <b>CPM Files → WMS → &lt;transfer number&gt;</b>. <b>Download report</b> puts the same list in Downloads instead. The report photo — or the section photos — is saved along with it.</li>
+      <li><b>Copy</b> copies the summary as text, to paste anywhere.</li>
+      <li><b>Finish &amp; close this transfer</b> files this transfer and moves you to the next open one.</li>
+    </ol>
+
+    <h3>More than one transfer at once</h3>
+    <p>Tap <b>+ Add transfer</b> to open another one. Each open transfer keeps its own report, skids and loaded progress — tap its card in the <b>Open transfers</b> bar to switch, and the <b>×</b> on a card closes only that transfer.</p>
+
+    <h3>Save progress &amp; resume</h3>
+    <p>Stopped halfway through loading? Tap <b>Save progress</b> on Step 2 — it downloads a small file with the report and what's already loaded. Later, pick that file under <b>“Resume a saved transfer”</b> on Step 1 and loading continues where you stopped.</p>
+
+    <h3>Good to know</h3>
+    <ul>
+      <li>Everything stays on <b>your own phone</b>. Files save into your Files app — nothing is uploaded anywhere, and anyone else using the app on their phone gets their own separate copy and files.</li>
+      <li>Allow <b>camera</b> access when the phone asks (and the <b>microphone</b>, if you want voice input).</li>
+      <li>Use the <b>Install</b> bar at the top to add Transfer to your home screen — it opens full screen, with its own icon and no browser bar.</li>
+    </ul>
+
+    <h3>Copyright &amp; ownership</h3>
+    <p>© 2026 <b>Felomino Remolador</b>. All rights reserved.</p>
+    <p>This app — including its code, design, layout, text, and this guide — is an original work owned by <b>Felomino Remolador</b>. Under the <b>Copyright Act of Canada</b>, copyright exists automatically in an original work from the moment it is created; it does not need to be registered for the rights below to apply.</p>
+    <ul>
+      <li><b>Exclusive rights:</b> As copyright owner, Felomino Remolador alone has the right to reproduce, publish, distribute, display, communicate, adapt, modify, and translate this app, in whole or in part, and to authorize anyone else to do so.</li>
+      <li><b>Licensing:</b> He may license use of the app to others on terms he sets. Using this app gives you permission to use it for its intended purpose only — it does not transfer ownership or any copyright to you.</li>
+      <li><b>Moral rights:</b> He retains the right to be credited as the creator of the work and to protect its integrity — it may not be changed or presented in a way that harms his reputation without his consent.</li>
+      <li><b>No copying without permission:</b> No part of this app may be copied, resold, redistributed, reverse-engineered for resale, or claimed as your own work without his prior written permission.</li>
+      <li><b>Enforcement:</b> Anyone who infringes these rights may be liable under Canadian law for remedies including damages and an injunction stopping further use.</li>
+    </ul>
+    <p>For permission to copy, share, or license this app, ask the owner, Felomino Remolador, first.</p>
+
+    <button class="btn primary big gclose" id="btnGuideClose" type="button">Close guide</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
@@ -502,7 +603,7 @@ function newTransferObj(){
   return { id:"t"+Date.now()+"-"+(transferSeq++),
     transferNo:"", shipDate:"", from:"20", to:"",
     draftRows:[], expected:[], rejected:[], step:1,
-    capturedBlob:null, capturedExt:"jpg", ocrHtml:"" };
+    capturedBlob:null, capturedExt:"jpg", ocrHtml:"", sectionPhotos:[] };
 }
 function getActive(){
   for(var i=0;i<transfers.length;i++) if(transfers[i].id===activeId) return transfers[i];
@@ -574,6 +675,7 @@ function captureFormToTransfer(t){
   if(!t) return;
   t.capturedBlob=(typeof capturedBlob!=="undefined")? capturedBlob : t.capturedBlob;
   t.capturedExt=(typeof capturedExt!=="undefined")? capturedExt : t.capturedExt;
+  t.sectionPhotos=(typeof sectionPhotos!=="undefined" && sectionPhotos)? sectionPhotos.slice() : (t.sectionPhotos||[]);
   t.ocrHtml=$("ocrStatus").innerHTML;
   t.step=currentStep;
   t.expected=state.expected; t.rejected=state.rejected;
@@ -600,6 +702,9 @@ function loadTransfer(t){
   state.expected=t.expected||[]; state.rejected=t.rejected||[];
   state.lastPid=""; state.lastPidAt=0;
   capturedBlob=t.capturedBlob||null; capturedExt=t.capturedExt||"jpg";
+  sectionPhotos=(t.sectionPhotos||[]).slice();
+  multiMode=false;
+  renderSectionStrip();
   lastAutoTransfer=t.transferNo||"";
   $("fTransfer").value=t.transferNo||"";
   $("fTransfer").classList.toggle("captured", !!t.transferNo);
@@ -613,7 +718,7 @@ function loadTransfer(t){
   /* Report preview for this transfer's own capture. */
   var fr=$("fileReport"); if(fr) fr.value="";
   var rs=$("fileResume"); if(rs) rs.value="";
-  $("btnSnap1").classList.add("hidden");
+  pendingPhoto=null; pendingSource=null; hideCapActions();
   if(capturedBlob && capturedExt==="pdf"){
     $("reportImg").classList.add("hidden"); $("video1").classList.add("hidden");
     $("cammsg1").innerHTML="<div>PDF report loaded for this transfer.</div>";
@@ -1576,6 +1681,120 @@ function extractProductBlocks(text, rows){
 
 /* ---------------- Step 1 : report capture ---------------- */
 var capturedBlob=null, capturedExt="jpg";
+/* ---------------- Multi-photo (section) capture ----------------
+   One photo of a whole bond-paper report shrinks the print until
+   OCR cannot read it — worst on a long skid list and a camera that
+   is not high-resolution. Section mode photographs the report in
+   up to 4 close-up sections, top to bottom, each one big and sharp.
+   Every section runs the same OCR pipeline as a single report
+   photo; the reads are then merged into ONE transfer: skid rows
+   deduplicated by PID (an overlap row read twice counts once, and
+   a best-before / quantity one section missed can be filled from
+   the section that caught it), and the transfer number is voted
+   across all sections plus their zoomed header reads. */
+var multiMode=false, sectionPhotos=[], MAX_SECTIONS=4;
+function renderSectionStrip(){
+  var bar=$("multiBar"); if(!bar) return;
+  bar.classList.toggle("hidden", !(multiMode || sectionPhotos.length));
+  var th=$("sectionThumbs"); if(!th) return;
+  th.innerHTML="";
+  sectionPhotos.forEach(function(b,i){
+    var d=document.createElement("div"); d.className="sthumb";
+    var img=document.createElement("img");
+    try{ img.src=URL.createObjectURL(b); }catch(e){}
+    img.alt="Report section photo "+(i+1);
+    var slab=document.createElement("span"); slab.className="slab"; slab.textContent=(i+1);
+    var x=document.createElement("button");
+    x.type="button"; x.className="sx"; x.textContent="×";
+    x.setAttribute("aria-label","Remove section photo "+(i+1));
+    x.addEventListener("click",function(){
+      sectionPhotos.splice(i,1);
+      capturedBlob= sectionPhotos.length? sectionPhotos[0] : null;
+      renderSectionStrip();
+      toast(sectionPhotos.length? "Section removed — "+sectionPhotos.length+" left" : "Section photos cleared");
+    });
+    d.appendChild(img); d.appendChild(slab); d.appendChild(x);
+    th.appendChild(d);
+  });
+  var cnt=$("sectionCount");
+  if(cnt) cnt.textContent="Section photos: "+sectionPhotos.length+" of "+MAX_SECTIONS+(sectionPhotos.length? " — top to bottom" : "");
+  var rd=$("btnReadSections"); if(rd) rd.disabled=!sectionPhotos.length;
+  var ad=$("btnAddSection"); if(ad) ad.disabled=sectionPhotos.length>=MAX_SECTIONS;
+}
+function addSectionPhoto(blob){
+  if(sectionPhotos.length>=MAX_SECTIONS){
+    toast(MAX_SECTIONS+" sections is the most — tap “Read sections”");
+    return;
+  }
+  sectionPhotos.push(blob);
+  if(sectionPhotos.length===1){ capturedBlob=blob; capturedExt="jpg"; }
+  renderSectionStrip();
+  var n=sectionPhotos.length;
+  if(n>=MAX_SECTIONS){
+    /* Nothing reads on its own: the sections wait until the user
+       taps “Read sections”. */
+    $("ocrStatus").innerHTML="<b>All "+MAX_SECTIONS+" sections captured.</b> Tap <b>“Read sections”</b> to read them together.";
+    toast(MAX_SECTIONS+" sections captured — tap “Read sections”");
+    return;
+  }
+  $("ocrStatus").innerHTML="<b>Section "+n+" of "+MAX_SECTIONS+" saved.</b> Move down the report, overlap a row or two, and tap “Add next section” — or tap “Read sections” if the whole list is already covered.";
+  toast("Section "+n+" saved");
+}
+function handleReportPhoto(blob){
+  /* One report photo from the camera: in section mode it joins the
+     section set and is read together with the rest; otherwise it IS
+     the whole report and reads at once, exactly as before. */
+  if(multiMode){ addSectionPhoto(blob); return; }
+  capturedBlob=blob; capturedExt="jpg";
+  runReportOCR(blob);
+}
+function runSectionsOCR(){
+  var photos=sectionPhotos.slice();
+  if(!photos.length) return;
+  var st=$("ocrStatus"), pw=$("ocrProgWrap"), bar=$("ocrProg");
+  st.innerHTML="Reading section 1 of "+photos.length+"…";
+  pw.classList.remove("hidden"); bar.style.width="2%";
+  var merged={text:"", rows:[], headerText:"", digits:""}, byPid={};
+  var chain=Promise.resolve();
+  photos.forEach(function(blob,i){
+    chain=chain.then(function(){
+      st.innerHTML="Reading section "+(i+1)+" of "+photos.length+"…";
+      return ocrParseSource(blob, function(p){
+        bar.style.width=Math.round(((i+p)/photos.length)*100)+"%";
+      }, st).then(function(res){
+        merged.text+=(merged.text?"\n":"")+res.text;
+        if(!merged.headerText) merged.headerText=res.headerText;
+        if(!merged.digits) merged.digits=res.digits;
+        (res.rows||[]).forEach(function(r){
+          var ex=byPid[r.pid];
+          if(!ex){ byPid[r.pid]=r; merged.rows.push(r); }
+          else{
+            /* Overlap row read twice: keep the first read, fill any
+               gap from the second so the row is complete. */
+            if(!ex.bb && r.bb) ex.bb=r.bb;
+            if(!ex.qty && r.qty) ex.qty=r.qty;
+          }
+        });
+      }, function(){ /* one unreadable section must not lose the rest */ });
+    });
+  });
+  chain.then(function(){
+    pw.classList.add("hidden");
+    if(merged.rows.length || merged.text){
+      st.innerHTML="Merging "+photos.length+" sections…";
+      applyReportRead(merged, false);
+    }else{
+      st.innerHTML="<b>Couldn't read the sections.</b> Retake them closer — fill the frame with each section — or type rows below.";
+    }
+  });
+}
+$("btnAddSection").addEventListener("click",function(){ openReportCamera(); });
+$("btnReadSections").addEventListener("click",function(){ runSectionsOCR(); });
+$("btnClearSections").addEventListener("click",function(){
+  sectionPhotos=[]; capturedBlob=null;
+  renderSectionStrip();
+  toast("Section photos cleared — still in section mode");
+});
 function setRows(rows){
   var tb=$("skidRows"); tb.innerHTML="";
   rows.forEach(function(r){ addRow(r.pid, r.bb, r.qty, r.fixed, r.qtyFixed); });
@@ -1934,18 +2153,31 @@ function openReportCamera(){
      The frame shown is a plain photo guide (no scan line, no live
      reading). */
   ensureAudio();
+  pendingPhoto=null; pendingSource=null; hideCapActions();
   $("reportImg").classList.add("hidden"); $("video1").classList.remove("hidden");
   $("frame1").classList.add("guide");
   startCamera($("video1"), $("cammsg1"), null, {w:BEST_W, h:BEST_H}).then(function(ok){
-    if(ok){ $("btnSnap1").classList.remove("hidden"); applyReportZoom(); }
+    if(ok){ applyReportZoom(); }
   });
 }
-$("cambox1").addEventListener("click",function(){
-  if(!$("reportImg").classList.contains("hidden")){ openReportCamera(); return; }
-  /* Camera off — a tap on the camera box opens it. */
-  if(!$("cammsg1").classList.contains("hidden")) openReportCamera();
-});
-$("btnSnap1").addEventListener("click",function(){
+/* ---------------- Captured photo: OK reads it, Cancel retakes --------
+   There is no Capture button and no on-screen instruction: tapping
+   the live camera screen takes the photo. The photo then waits,
+   frozen in the camera box, with Cancel on one side and OK on the
+   other. OK hands the photo to the reader (in section mode it joins
+   the section set instead); Cancel throws it away and reopens the
+   camera so the report can be photographed again. Nothing is read
+   until OK is tapped. */
+var pendingPhoto=null, pendingSource=null;
+function showCapActions(){ $("capActions").classList.remove("hidden"); }
+function hideCapActions(){ var r=$("capActions"); if(r) r.classList.add("hidden"); }
+function setPendingPhoto(blob, source){
+  pendingPhoto=blob; pendingSource=source||blob;
+  $("reportImg").classList.remove("hidden"); $("video1").classList.add("hidden"); $("frame1").classList.remove("guide");
+  stopCamera();
+  showCapActions();
+}
+function captureReportPhoto(){
   /* Best still the phone can give: ImageCapture takes a true
      full-sensor photo (up to 48MP) where the browser offers it;
      otherwise the frame is grabbed at the stream's full negotiated
@@ -1956,17 +2188,42 @@ $("btnSnap1").addEventListener("click",function(){
   if(window.ImageCapture && track && reportZoomMode==="track"){
     try{
       new ImageCapture(track).takePhoto().then(function(blob){
-        capturedBlob=blob; capturedExt="jpg";
         $("reportImg").src=URL.createObjectURL(blob);
-        $("reportImg").classList.remove("hidden"); $("video1").classList.add("hidden"); $("frame1").classList.remove("guide");
-        stopCamera();
-        $("btnSnap1").classList.add("hidden");
-        runReportOCR(blob);
+        setPendingPhoto(blob, blob);
       }, function(){ snapFromVideo(); });
       return;
     }catch(e){}
   }
   snapFromVideo();
+}
+$("cambox1").addEventListener("click",function(){
+  /* A photo is waiting on OK / Cancel — the buttons decide, not a tap. */
+  if(pendingPhoto) return;
+  if(!$("reportImg").classList.contains("hidden")){ openReportCamera(); return; }
+  /* Camera off — a tap on the camera box opens it. */
+  if(!$("cammsg1").classList.contains("hidden")){ openReportCamera(); return; }
+  /* Camera live — a tap on the camera screen takes the photo. */
+  if(stream && activeVideo===$("video1")) captureReportPhoto();
+});
+$("btnCapOk").addEventListener("click",function(){
+  if(!pendingPhoto) return;
+  var blob=pendingPhoto, source=pendingSource;
+  pendingPhoto=null; pendingSource=null; hideCapActions();
+  if(multiMode){
+    /* A section photo: it joins the set and is read together with
+       the rest when “Read sections” is tapped. */
+    addSectionPhoto(blob);
+  }else{
+    capturedBlob=blob; capturedExt="jpg";
+    runReportOCR(source);
+  }
+});
+$("btnCapCancel").addEventListener("click",function(){
+  /* Throw the photo away and capture the report again. Sections
+     already kept are untouched — only this photo is discarded. */
+  pendingPhoto=null; pendingSource=null; hideCapActions();
+  toast("Photo discarded");
+  openReportCamera();
 });
 function snapFromVideo(){
   var v=$("video1"), c=$("canvas1");
@@ -1976,18 +2233,38 @@ function snapFromVideo(){
     c.width=cw; c.height=ch;
     c.getContext("2d").drawImage(v,Math.floor((w-cw)/2),Math.floor((h-ch)/2),cw,ch,0,0,cw,ch);
   } else if(!grabFrame(v,c)) return;
-  c.toBlob(function(b){ capturedBlob=b; capturedExt="jpg"; },"image/jpeg",0.92);
   $("reportImg").src=c.toDataURL("image/jpeg",0.85);
-  $("reportImg").classList.remove("hidden"); $("video1").classList.add("hidden"); $("frame1").classList.remove("guide");
-  stopCamera();
-  $("btnSnap1").classList.add("hidden");
-  runReportOCR(c);
+  /* The photo waits for OK / Cancel — the canvas stays the OCR
+     source (exactly what used to be read the moment it was taken),
+     and the blob is the saved copy of the same frame. */
+  c.toBlob(function(b){
+    if(b) setPendingPhoto(b, c);
+    else { toast("That photo could not be saved — take it again"); openReportCamera(); }
+  },"image/jpeg",0.92);
 }
 $("fileReport").addEventListener("change",function(e){
-  var f=e.target.files && e.target.files[0]; if(!f) return;
+  var picked=e.target.files; if(!picked || !picked.length) return;
+  var f=picked[0];
   stopCamera();
   $("frame1").classList.remove("guide");
-  $("btnSnap1").classList.add("hidden");
+  pendingPhoto=null; pendingSource=null; hideCapActions();
+  if(picked.length>1 && !isPdfFile(f)){
+    /* Several photos picked at once are report sections (top to
+       bottom, in pick order): read them together and merge the
+       skid rows, exactly like camera sections. */
+    multiMode=true;
+    sectionPhotos=Array.prototype.slice.call(picked).slice(0,MAX_SECTIONS);
+    capturedBlob=sectionPhotos[0]; capturedExt="jpg";
+    $("reportImg").src=URL.createObjectURL(sectionPhotos[0]);
+    $("reportImg").classList.remove("hidden");
+    $("video1").classList.add("hidden");
+    renderSectionStrip();
+    $("ocrStatus").innerHTML="<b>"+sectionPhotos.length+" section photos picked.</b> Tap <b>“Read sections”</b> to read them together.";
+    toast(sectionPhotos.length+" section photos — tap “Read sections”");
+    return;
+  }
+  /* A single photo or PDF replaces any sections. */
+  multiMode=false; sectionPhotos=[]; renderSectionStrip();
   capturedBlob=f;
   if(isPdfFile(f)){
     /* A PDF transfer shipping report: read its embedded text first
@@ -2084,7 +2361,14 @@ function saveCaptureToFolder(){
   if(!saveRoot) return;
   var no=currentTransferNo(); if(!no) return;
   var jobs=[];
-  if(capturedBlob) jobs.push(writeToTransferFolder("report-"+no+"."+capturedExt, capturedBlob, no));
+  if(sectionPhotos && sectionPhotos.length>1){
+    /* Section capture: every section photo is part of the report —
+       save them all, numbered in reading order. */
+    sectionPhotos.forEach(function(b,i){
+      jobs.push(writeToTransferFolder("report-"+no+"-"+(i+1)+".jpg", b, no));
+    });
+  }
+  else if(capturedBlob) jobs.push(writeToTransferFolder("report-"+no+"."+capturedExt, capturedBlob, no));
   var data={ transfer:no, shipDate:$("fShipDate").value.trim(), from:$("fFrom").value.trim(), to:$("fTo").value.trim(),
     savedAt:new Date().toISOString(), skids:readRows() };
   jobs.push(writeToTransferFolder("transfer-"+no+".json", JSON.stringify(data,null,2), no));
@@ -2110,7 +2394,12 @@ function shareFilesOK(){
 function shareCapture(){
   var no=currentTransferNo();
   var files=[];
-  if(capturedBlob) files.push(new File([capturedBlob],"report-"+(no||"capture")+"."+capturedExt,{type:capturedBlob.type||(capturedExt==="pdf"?"application/pdf":"image/jpeg")}));
+  if(sectionPhotos && sectionPhotos.length>1){
+    sectionPhotos.forEach(function(b,i){
+      files.push(new File([b],"report-"+(no||"capture")+"-"+(i+1)+".jpg",{type:b.type||"image/jpeg"}));
+    });
+  }
+  else if(capturedBlob) files.push(new File([capturedBlob],"report-"+(no||"capture")+"."+capturedExt,{type:capturedBlob.type||(capturedExt==="pdf"?"application/pdf":"image/jpeg")}));
   var rows=readRows();
   if(no || rows.length){
     var data={ transfer:no, shipDate:$("fShipDate").value.trim(), from:$("fFrom").value.trim(), to:$("fTo").value.trim(),
@@ -2671,7 +2960,7 @@ $("btnBack1").addEventListener("click",function(){
   if($("reportImg").classList.contains("hidden")){
     $("cammsg1").innerHTML="<div>Camera off — tap to open.</div>";
     $("cammsg1").classList.remove("hidden");
-    $("btnSnap1").classList.add("hidden");
+    pendingPhoto=null; pendingSource=null; hideCapActions();
   }
 });
 $("btnFinish").addEventListener("click",function(){ stopScanning(); showStep(3); renderSummary(currentRecord(false)); });
@@ -2717,6 +3006,7 @@ function finishTransfer(){
 function clearWorking(){
   state.expected=[]; state.rejected=[]; state.transferNo=""; state.shipDate="";
   state.from=""; state.to=""; state.lastPid=""; capturedBlob=null; capturedExt="jpg";
+  sectionPhotos=[]; multiMode=false; renderSectionStrip();
   $("skidRows").innerHTML="";
   $("fTransfer").value=""; $("fTransfer").classList.remove("captured"); lastAutoTransfer="";
   $("fShipDate").value=""; $("fFrom").value="20"; $("fTo").value="";
@@ -2987,6 +3277,21 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
   if("serviceWorker" in navigator){
     navigator.serviceWorker.register("data:application/javascript;base64,LyogVHJhbnNmZXIg4oCUIHNlcnZpY2Ugd29ya2VyLgogICBDYWNoZXMgdGhlIGFwcCBzaGVsbCBzbyB0aGUgaW5zdGFsbGVkIGFwcCBvcGVucyBmYXN0IGFuZCBrZWVwcwogICB3b3JraW5nIG9uIHdlYWsgd2FyZWhvdXNlIFdpLUZpLiBOZXR3b3JrLWZpcnN0OiBhIGZyZXNoIGNvcHkgb2YgdGhlCiAgIHBhZ2UgYWx3YXlzIHdpbnMgd2hlbiB0aGUgbmV0d29yayBhbnN3ZXJzLCB0aGUgY2FjaGUgaXMgb25seSB0aGUKICAgZmFsbGJhY2suICovCnZhciBDQUNIRSA9ICJ0cmFuc2Zlci12MSI7CnZhciBTSEVMTCA9IFsKICAiLi4vaW5kZXguaHRtbCIsCiAgIi4vbWFuaWZlc3Qud2VibWFuaWZlc3QiLAogICIuL2ljb24tMTkyLnBuZyIsCiAgIi4vaWNvbi01MTIucG5nIiwKICAiLi9pY29uLTE4MC5wbmciCl07CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImluc3RhbGwiLCBmdW5jdGlvbiAoZSkgewogIGUud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGMpIHsgcmV0dXJuIGMuYWRkQWxsKFNIRUxMKTsgfSkKICAgICAgLnRoZW4oZnVuY3Rpb24gKCkgeyByZXR1cm4gc2VsZi5za2lwV2FpdGluZygpOyB9KQogICAgICAuY2F0Y2goZnVuY3Rpb24gKCkge30pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZnVuY3Rpb24gKGUpIHsKICBlLndhaXRVbnRpbCgKICAgIGNhY2hlcy5rZXlzKCkudGhlbihmdW5jdGlvbiAoa2V5cykgewogICAgICByZXR1cm4gUHJvbWlzZS5hbGwoa2V5cy5tYXAoZnVuY3Rpb24gKGspIHsKICAgICAgICByZXR1cm4gayA9PT0gQ0FDSEUgPyBudWxsIDogY2FjaGVzLmRlbGV0ZShrKTsKICAgICAgfSkpOwogICAgfSkudGhlbihmdW5jdGlvbiAoKSB7IHJldHVybiBzZWxmLmNsaWVudHMuY2xhaW0oKTsgfSkKICApOwp9KTsKCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiZmV0Y2giLCBmdW5jdGlvbiAoZSkgewogIGlmIChlLnJlcXVlc3QubWV0aG9kICE9PSAiR0VUIikgcmV0dXJuOwogIGUucmVzcG9uZFdpdGgoCiAgICBmZXRjaChlLnJlcXVlc3QpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICBjYWNoZXMub3BlbihDQUNIRSkudGhlbihmdW5jdGlvbiAoYykgeyBjLnB1dChlLnJlcXVlc3QsIGNvcHkpOyB9KS5jYXRjaChmdW5jdGlvbiAoKSB7fSk7CiAgICAgIHJldHVybiByZXM7CiAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7CiAgICAgIHJldHVybiBjYWNoZXMubWF0Y2goZS5yZXF1ZXN0LCB7IGlnbm9yZVNlYXJjaDogdHJ1ZSB9KTsKICAgIH0pCiAgKTsKfSk7Cg==").catch(function(){});
   }
+})();
+</script>
+<script>
+/* ---------------- User guide: "?" button in the hero ---------------- */
+(function(){
+  "use strict";
+  var ov=document.getElementById("guideOverlay");
+  if(!ov) return;
+  document.getElementById("btnGuide").addEventListener("click",function(){
+    ov.classList.remove("hidden");
+  });
+  document.getElementById("btnGuideClose").addEventListener("click",function(){
+    ov.classList.add("hidden");
+  });
+  ov.addEventListener("click",function(e){ if(e.target===ov) ov.classList.add("hidden"); });
 })();
 </script>
 </body>
