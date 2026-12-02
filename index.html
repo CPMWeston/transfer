@@ -3294,5 +3294,32 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
   ov.addEventListener("click",function(e){ if(e.target===ov) ov.classList.add("hidden"); });
 })();
 </script>
+<script>
+/* ---------------- Keep the screen awake ----------------
+   While the app is open and on screen, hold a Screen Wake Lock so
+   the phone does not auto-lock mid-transfer. The browser releases
+   the lock itself when the page is hidden (app switched away, tab
+   closed), so re-acquire it whenever the page becomes visible
+   again. Browsers without the API (older Safari) just skip this —
+   no button, no message. */
+(function(){
+  "use strict";
+  if(!("wakeLock" in navigator)) return;
+  var lock=null, requesting=false;
+  function requestLock(){
+    if(document.visibilityState!=="visible" || lock || requesting) return;
+    requesting=true;
+    navigator.wakeLock.request("screen").then(function(l){
+      requesting=false;
+      lock=l;
+      lock.addEventListener("release",function(){ lock=null; });
+    }).catch(function(){ requesting=false; });
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState==="visible") requestLock();
+  });
+  requestLock();
+})();
+</script>
 </body>
 </html>
