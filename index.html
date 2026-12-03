@@ -274,6 +274,31 @@
   .savesteps{margin:8px 0 0;padding-left:28px;font-size:24px;line-height:1.4}
   .savesteps li{margin:5px 0}
   .savestatus{margin-top:10px;font-size:24px;font-weight:700;border-top:1px solid var(--line);padding-top:8px;line-height:1.35}
+  /* Wake-lock chip in the hero: a real control — tap it to retry
+     keeping the screen awake. Green while the lock is held. */
+  button.chip{font:inherit;cursor:pointer}
+  .chip.wake-on{background:rgba(14,122,61,.55);border-color:rgba(255,255,255,.65)}
+  /* Autosave bar on Step 2: live status of the automatic save that
+     runs after every skid, plus the one-tap file save for iPhone. */
+  .autosavebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:2px solid var(--ok);
+    background:var(--ok-soft);border-radius:14px;padding:10px 12px;margin-top:12px}
+  .autosavebar .autosave-status{flex:1 1 220px;font-size:22px;line-height:1.35;font-weight:600}
+  .autosavebar .btn{flex:none}
+  /* Hands-free switch on Step 2: a big role="switch" control (the
+     user asked for a switch) — off = tap-to-read, on = live camera
+     with automatic reads and spoken verdicts. */
+  .hfreebar{display:flex;align-items:center;gap:12px;border:2px solid var(--line);background:var(--surface2);
+    border-radius:14px;padding:10px 12px;margin-bottom:8px}
+  .hfreebar.on{border-color:var(--ok);background:var(--ok-soft)}
+  .hfree-txt{flex:1 1 auto;min-width:0;font-size:21px;line-height:1.3;color:var(--ink2)}
+  .hfree-txt b{display:block;font-size:25px;color:var(--ink)}
+  .hswitch{flex:none;width:78px;height:46px;min-height:46px;border-radius:999px;border:2px solid var(--line);
+    background:var(--surface);position:relative;cursor:pointer;padding:0;appearance:none}
+  .hswitch .knob{position:absolute;top:3px;left:3px;width:36px;height:36px;border-radius:999px;
+    background:var(--ink2);transition:left .15s ease,background .15s ease}
+  .hswitch[aria-checked="true"]{background:var(--ok);border-color:var(--ok)}
+  .hswitch[aria-checked="true"] .knob{left:35px;background:#fff}
+  @media (prefers-reduced-motion: reduce){ .hswitch .knob{transition:none} }
   @media print{
     body{background:#fff}
     .wrap{max-width:none;padding:0}
@@ -297,6 +322,7 @@
       <span class="chip">Report <b id="mExpected">0</b></span>
       <span class="chip">Cases <b id="mCases">0</b></span>
       <span class="chip">Loaded <b id="mLoaded">0</b></span>
+      <button class="chip" id="wakeChip" type="button">Screen awake: …</button>
     </div>
   </header>
 
@@ -361,8 +387,17 @@
       <input type="file" id="fileReport" accept="image/*,.pdf,application/pdf" multiple />
     </div>
     <div class="filepick">
-      <label for="fileResume">Resume a saved transfer</label>
-      <input type="file" id="fileResume" accept=".json,application/json" />
+      <label for="fileResume">Resume a saved transfer — progress file or finished report</label>
+      <!-- No accept filter on purpose: iOS Safari maps accept MIME
+           types to UTIs and greys out / refuses the saved
+           transfer-…-loaded.txt ("file not supported") even when .txt
+           is listed, because the file's UTI on the phone does not
+           match. With no filter every file is pickable, and the
+           resume handler validates the contents itself (progress
+           .json, finished .txt report, anything else gets a clear
+           message). -->
+      <input type="file" id="fileResume" />
+      <div class="status" id="resumeStatus">Pick the <b>transfer-…-autosave.txt</b> file, the <b>transfer-progress-….json</b> file, or the finished <b>transfer-…-loaded.txt</b> report — all three resume here, with every loaded skid still marked loaded. Do not pick <b>Transfer.html</b>: that is the app itself, and iPhone Files cannot open it as an app — open Transfer from its link or home-screen icon instead.</div>
     </div>
     <div class="filepick">
       <label>Save to CPM files / WMS</label>
@@ -415,12 +450,17 @@
   <!-- ============ STEP 2 : VERIFY SKIDS ============ -->
   <section class="panel hidden" id="panel2">
     <h2>Read skid IDs</h2>
-    <p class="sub">OCR reads the printed 7-digit number on the tag as text — the camera is a reader, not a barcode scanner. Point at the number. Same best rear-camera settings — highest resolution (48MP), EV +2.0, NOIR black-and-white — with zoom for small tags.</p>
+    <p class="sub">OCR reads the printed 7-digit number on the tag as text — the camera is a reader, not a barcode scanner. With Hands-free off, the camera stays off between tags: tap the camera screen and it takes a still photo of the tag and reads the number from the photo, then turns off again. Same best rear-camera settings — highest resolution (48MP), EV +2.0, NOIR black-and-white — with zoom for small tags.</p>
+
+    <div class="hfreebar" id="hfreeBar">
+      <div class="hfree-txt"><b>Hands-free</b><span id="hfreeHint">Off — tap-to-read. Turn it on and the camera stays live on this step, reads tags by itself, and speaks each verdict out loud.</span></div>
+      <button class="hswitch" id="btnHandsFree" type="button" role="switch" aria-checked="false" aria-label="Hands-free mode"><span class="knob"></span></button>
+    </div>
 
     <div class="banner" id="banner">
       <div class="big" id="bannerBig">Ready to read</div>
       <div class="pid" id="bannerPid"></div>
-      <div class="why" id="bannerWhy">Tap Start reading, then point at the first tag.</div>
+      <div class="why" id="bannerWhy">Tap the camera screen to read a tag.</div>
     </div>
 
     <div class="cambox" id="cambox2">
@@ -428,7 +468,7 @@
       <span class="cambadge">48MP · EV +2.0 · NOIR</span>
       <video id="video2" class="noir" playsinline muted autoplay></video>
       <div class="frame"></div>
-      <div class="cammsg" id="cammsg2"><div>Camera off.</div></div>
+      <div class="cammsg" id="cammsg2"><div>Camera off — tap the camera screen to read a tag.</div></div>
     </div>
     <div class="zoompills" id="zoomPills2" role="group" aria-label="Skid scan camera zoom">
       <span class="zlab">Zoom</span>
@@ -445,8 +485,7 @@
     <canvas id="canvas2" class="hidden"></canvas>
 
     <div class="btnrow">
-      <button class="btn primary big" id="btnScan" type="button">Start reading</button>
-      <button class="btn hidden" id="btnStopScan" type="button">Stop</button>
+      <button class="btn primary big" id="btnScan" type="button">Read a tag</button>
       <button class="btn" id="btnVoice" type="button">Voice: On</button>
       <button class="btn" id="btnTestOk" type="button">Test ✓</button>
       <button class="btn" id="btnTestBad" type="button">Test ✗</button>
@@ -469,6 +508,11 @@
     <h3 class="listhead">Rejected</h3>
     <ul class="loglist" id="rejectLog"></ul>
     <div class="empty-note" id="rejectEmpty">None.</div>
+
+    <div class="autosavebar" id="autosaveBar">
+      <div class="autosave-status" id="autosaveStatus">Autosave runs after every skid you load — the full transfer (all fields + loaded skids) is kept up to date in the app.</div>
+      <button class="btn" id="btnAutosaveFile" type="button">Save autosave file</button>
+    </div>
 
     <div class="btnrow" style="margin-top:10px">
       <button class="btn" id="btnBack1" type="button">← Report</button>
@@ -530,10 +574,11 @@
 
     <h3>Step 2 — Read the skid IDs</h3>
     <ol>
-      <li>Tap <b>Start reading</b> and point the camera at the <b>printed 7-digit number</b> on each skid tag. The camera reads the number as text — it is not a barcode scan, and there is no shutter to tap; every read is checked at once.</li>
+      <li>Tap the <b>camera screen</b> and point it at the <b>printed 7-digit number</b> on a skid tag: the camera takes a <b>still photo</b> of the tag, reads the number from the photo, and turns off again — it never stays on recording while it waits. One tap per tag, and every read is checked at once. The number is read as text — it is not a barcode scan.</li>
+      <li><b>Hands-free mode — no hands, no paper.</b> Turn the <b>Hands-free</b> switch on and put the phone where it can see the tags (pocket, mount, lanyard — keep the volume up). The camera stays live <b>only while this step is open and Hands-free is on</b>, and reads each tag by itself as it comes into view — no tap per tag. Every verdict is played as a sound <b>and spoken out loud</b>: <b>“Loaded”</b> means the skid is on this transfer and is marked loaded; <b>“Not on this transfer”</b> means do not load it; <b>“Already loaded”</b> means that tag was already counted. You verify by hearing it — you never have to look at the phone or check the paper report. Turn Hands-free off, or leave this step, and the camera goes off at once; with Hands-free off, tap-to-read works exactly as above.</li>
       <li><b>Green banner + correct sound</b> = the skid is on this report and is now marked loaded. <b>Red banner + error sound</b> = rejected — that skid is not on this transfer. Every read lands in the <b>Loaded</b>, <b>To load</b>, or <b>Rejected</b> list.</li>
       <li>Tag too small or too far? Use the zoom. Keep the tag flat and inside the frame.</li>
-      <li>You can also <b>type the PID</b> and tap <b>Check</b>, or <b>say the 7-digit number out loud</b> — voice input runs automatically while reading (the <b>Voice</b> button turns it off).</li>
+      <li>You can also <b>type the PID</b> and tap <b>Check</b>, or <b>say the 7-digit number out loud</b> — voice input listens while you are on this step (the <b>Voice</b> button turns it off).</li>
       <li><b>Test ✓</b> and <b>Test ✗</b> play the two sounds so you know them before you start. Sounds play at maximum — keep the phone volume up too.</li>
     </ol>
 
@@ -548,8 +593,15 @@
     <h3>More than one transfer at once</h3>
     <p>Tap <b>+ Add transfer</b> to open another one. Each open transfer keeps its own report, skids and loaded progress — tap its card in the <b>Open transfers</b> bar to switch, and the <b>×</b> on a card closes only that transfer.</p>
 
-    <h3>Save progress &amp; resume</h3>
-    <p>Stopped halfway through loading? Tap <b>Save progress</b> on Step 2 — it downloads a small file with the report and what's already loaded. Later, pick that file under <b>“Resume a saved transfer”</b> on Step 1 and loading continues where you stopped.</p>
+    <h3>Autosave, save progress &amp; resume</h3>
+    <p><b>Autosave runs by itself.</b> Every time a skid is loaded (or rejected) on Step 2, the app rebuilds the full save — transfer number, ship date, warehouses, every skid row, which skids are loaded and when, and the rejected reads — and the green <b>Autosave</b> bar shows the time it saved. Where a WMS folder has been picked (desktop), the files are also written straight into <b>WMS / &lt;transfer number&gt; /</b> on every skid, with no tap needed.</p>
+    <p>On iPhone no web page is allowed to write into the Files app by itself — Apple only lets a page hand a file to the share sheet. So on iPhone, tap <b>Save autosave file</b> (or <b>Save progress</b>) whenever you want the latest copy in Files: the share sheet opens with <b>transfer-…-autosave.txt</b> — tap <b>“Save to Files”</b>. That one file opens as a readable loaded list AND carries all the transfer data inside it.</p>
+    <p>To resume: open Transfer from its <b>link or home-screen icon</b>, go to Step 1, and pick the file under <b>“Resume a saved transfer”</b>. The <b>transfer-…-autosave.txt</b>, the <b>transfer-progress-….json</b> and the finished <b>transfer-…-loaded.txt</b> all resume here — loading continues where you stopped, with the skids already loaded still marked loaded and the missing ones back on the to-load list.</p>
+
+    <h3>Screen lock — what the app can and cannot do</h3>
+    <p>The chip at the top shows <b>“Screen awake: ON”</b> while the app is holding the screen on: the phone will <b>not lock by itself</b> (auto-lock) while that chip is ON. The browser switches the hold off by itself when you leave the app — when you come back, the app turns it back ON by itself, and your transfer and loaded skids are still there. If the chip ever shows OFF, tap it (or tap anywhere in the app) and it turns back on.</p>
+    <p><b>Pressing the power button always locks the phone — no app or web page can stop that; it is the iPhone itself.</b> Just unlock and come back: the screen-awake hold re-acquires and your progress is intact. If your phone's browser does not support the hold at all, the chip says so — then set <b>Settings → Display &amp; Brightness → Auto-Lock → Never</b> while you are loading, and set it back afterwards.</p>
+    <p><b>Transfer.html in the Files app will not open.</b> That file is the app saved as a web page — iPhone Files only previews it or hands it to another app, it cannot run it. Always open Transfer from the shared link or the home-screen icon, never by tapping Transfer.html in Files. The finished .txt report is a record to read and file — to keep working on that transfer, resume it inside the app as above.</p>
 
     <h3>Good to know</h3>
     <ul>
@@ -2329,6 +2381,7 @@ $("btnToStep2").addEventListener("click",function(){
   stopCamera();
   showStep(2);
   renderVerify();
+  autosaveProgress();
   toast(rows.length+" to read");
 });
 
@@ -2482,7 +2535,7 @@ function shareFinishFile(rec, onDone){
      NOT prove the file reached CPM Files — so the status says
      exactly that. A cancelled or failed share falls back to a
      download, and says so plainly. */
-  var no=rec.transfer||"done", fname=finishFileName(no), txt=recordText(rec);
+  var no=rec.transfer||"done", fname=finishFileName(no), txt=resumableFileText(rec);
   var f=null;
   try{ f=new File([txt], fname, {type:"text/plain"}); }catch(e){ f=null; }
   if(!f || !(navigator.share && navigator.canShare && navigator.canShare({files:[f]}))){
@@ -2511,7 +2564,7 @@ function attemptFinishSave(rec, fromTap){
      tap, so an automatic finish (last skid read) only arms the
      finish sheet — its “Save to CPM Files / WMS” button opens the
      sheet — while a finish the user taps opens the sheet at once. */
-  var no=rec.transfer||"done", fname=finishFileName(no), txt=recordText(rec);
+  var no=rec.transfer||"done", fname=finishFileName(no), txt=resumableFileText(rec);
   var mode=saveMode();
   if(mode==="folder"){
     download(fname, txt);
@@ -2541,27 +2594,34 @@ function showStep(n){
     $("panel"+i).classList.toggle("hidden", i!==n);
   });
   renderTransferList();
-  if(n!==2){ state.scanning=false; stopVoice(); stopCamera(); $("btnScan").classList.remove("hidden"); $("btnStopScan").classList.add("hidden"); }
+  if(n!==2){ stopScanning(); }
   window.scrollTo({top:0,behavior:"smooth"});
-  if(n===2 && state.expected.length && !state.scanning){
-    /* Auto-start reading ONLY when camera access is already granted
-       (no permission prompt appears then). Otherwise the reader
-       waits for the "Start reading" tap. */
-    cameraGranted().then(function(g){
-      if(g && !$("panel2").classList.contains("hidden") && !state.scanning) startScanning();
-    });
+  if(n===2 && state.expected.length){
+    /* The camera stays OFF on this step — it never records while
+       waiting for a tag. It opens only for the still photo when the
+       camera screen is tapped (see readOneTag), and turns off again
+       the moment the photo is taken. Voice input, when on, listens
+       while this step is open — it does not need the camera. */
+    if(!tagReadBusy && !handsFree){
+      $("cammsg2").classList.remove("hidden");
+      $("cammsg2").innerHTML="<div>Camera off — tap the camera screen to read a tag.</div>";
+    }
+    if(voiceWanted) startVoice();
   }
 }
 
 /* ---------------- Step 2 : verification ----------------
    The camera is an OCR text reader, NOT a barcode scanner: there is
    no BarcodeDetector anywhere in this step, the guide frame has no
-   scan line, and the barcode on the tag is never decoded. Frames
-   from the rear camera are read with Tesseract (digits only) and
-   the printed 7-digit PID is extracted from the text — see ocrTick
+   scan line, and the barcode on the tag is never decoded. The camera
+   stays OFF between tags — it does not record while waiting. A tap
+   on the camera screen opens it just long enough to take ONE still
+   photo of the tag; the photo is OCR-read (digits only) and the
+   printed 7-digit PID is extracted from the text — see readOneTag
    below, including its number-line pass over the top of the tag,
-   where the PID prints above the barcode. */
-var ocrTimer=null, ocrInFlight=false;
+   where the PID prints above the barcode. The camera turns off
+   again as soon as the still is taken, before the read finishes. */
+var tagReadBusy=false, tagReadSeq=0;
 
 function setBanner(kind, big, pid, why){
   var b=$("banner"); b.className="banner "+kind;
@@ -2585,15 +2645,19 @@ function checkPid(raw, source){
     setTimeout(playCorrect, verdictDelay);
     setBanner("ok","✓ CORRECT", pid,
       (row.bb?"BB "+row.bb:"")+(row.qty?" · "+row.qty+" cases":""));
+    if(handsFree) speak("Loaded");
   } else if(row && row.loaded){
     setTimeout(playCorrect, verdictDelay);
     setBanner("warn","ALREADY LOADED", pid, "Loaded at "+row.loadedAt);
+    if(handsFree) speak("Already loaded");
   } else {
     setTimeout(playError, verdictDelay);
     state.rejected.push({pid:pid, at:nowTime(), source:source||"camera"});
     setBanner("bad","✗ NOT ON REPORT", pid, "Do not load.");
+    if(handsFree) speak("Not on this transfer");
   }
   renderVerify();
+  autosaveProgress();
   var left=state.expected.filter(function(r){return !r.loaded;}).length;
   if(left===0 && state.expected.length){ setTimeout(function(){ playDone(); finishTransfer(); },900); }
   return true;
@@ -2666,7 +2730,7 @@ function grabCrop(video, canvas){
      at high digital zoom it covers the magnified view plus margin.
      Alongside it, cropTop keeps the top half of the same crop — the
      printed number line with the barcode left out — for the extra
-     OCR pass in ocrTick: the PID is read as print, never as bars. */
+     OCR pass in ocrTagStill: the PID is read as print, never as bars. */
   var fx=0.88, fy=0.80;
   if(scanZoomMode==="digital" && scanZoom>1){
     fx=Math.min(0.94, 0.36+0.95/scanZoom);
@@ -2787,26 +2851,15 @@ function pidFromScanText(text){
   }
   return firstFree;
 }
-var scanPending="", scanPendingN=0, ocrFails=0;
-function handleScanPid(pid){
-  /* A PID on the report is acted on at once. An unknown number must
-     be read twice in a row before it raises the error alert, so one
-     garbled frame cannot blast the error sound at a good skid. */
-  if(findExpected(pid)){ scanPending=""; scanPendingN=0; checkPid(pid,"camera OCR"); return; }
-  if(pid===scanPending) scanPendingN++; else { scanPending=pid; scanPendingN=1; }
-  if(scanPendingN>=2){ scanPending=""; scanPendingN=0; checkPid(pid,"camera OCR"); }
-}
-function ocrTick(){
-  if(!state.scanning || ocrInFlight || typeof Tesseract==="undefined") return;
-  var c=grabCrop($("video2"), $("canvas2")); if(!c) return;
-  ocrInFlight=true;
-  /* Reads per tick, all OCR of the printed digits (digits-only
-     engine — the barcode is never decoded): binarized full crop
-     first (best on faded print), then the enhanced grayscale crop,
-     then the number-line crop — the top half of the tag, where the
-     PID prints above the barcode — so the bars and the warehouse
-     text below the number cannot crowd the read. */
-  ocrScanCanvas(prepScan(c,true)).then(function(text){
+function ocrTagStill(c){
+  /* The three OCR passes over ONE captured still, all reads of the
+     printed digits (digits-only engine — the barcode is never
+     decoded): binarized full crop first (best on faded print), then
+     the enhanced grayscale crop, then the number-line crop — the
+     top half of the tag, where the PID prints above the barcode —
+     so the bars and the warehouse text below the number cannot
+     crowd the read. */
+  return ocrScanCanvas(prepScan(c,true)).then(function(text){
     var pid=pidFromScanText(text);
     if(pid) return pid;
     return ocrScanCanvas(prepScan(c,false)).then(function(t2){
@@ -2814,50 +2867,229 @@ function ocrTick(){
       if(p2 || !cropTop) return p2;
       return ocrScanCanvas(prepScan(cropTop,true)).then(function(t3){ return pidFromScanText(t3); });
     });
-  }).then(function(pid){
-    ocrInFlight=false;
-    if(!state.scanning) return;
-    if(pid){ ocrFails=0; handleScanPid(pid); }
-    else{
-      ocrFails++;
-      if(ocrFails===4) $("bannerWhy").textContent="Still reading — hold the tag flat, inside the frame.";
-    }
-  }).catch(function(){ ocrInFlight=false; });
-}
-function startScanning(){
-  /* Starts the rear-camera OCR reader and the automatic read loop:
-     frames are OCR-read continuously as text (the printed 7-digit
-     number on the zoomed tag crop — no barcode decoding at all) and
-     every PID read is checked at once — no shutter tap, no button.
-     Safe to call again: it no-ops while already reading, and if the
-     camera is blocked the "Start reading" button stays visible as
-     the manual fallback. */
-  if(state.scanning) return;
-  ensureAudio();
-  startCamera($("video2"), $("cammsg2"), $("cambox2")).then(function(ok){
-    if(!ok){ $("btnScan").classList.remove("hidden"); $("btnStopScan").classList.add("hidden"); return; }
-    applyScanZoom();
-    ocrFails=0; scanPending=""; scanPendingN=0;
-    state.scanning=true;
-    $("btnScan").classList.add("hidden"); $("btnStopScan").classList.remove("hidden");
-    startVoice(); /* voice input runs automatically alongside reading */
-    setBanner("","Reading…","","Point at the printed number on a tag.");
-    if(ocrTimer) clearInterval(ocrTimer);
-    ocrTimer=setInterval(ocrTick,1000);
-    ocrTick(); /* first automatic read attempt right away */
   });
 }
-$("btnScan").addEventListener("click",startScanning);
+function showTagCamOff(){
+  $("cammsg2").classList.remove("hidden");
+  $("cammsg2").innerHTML="<div>Camera off — tap the camera screen to read the next tag.</div>";
+}
+function readOneTag(){
+  /* Tap-to-read, one tag at a time. The camera is OFF while the step
+     waits — it never stays on recording. A tap (the camera screen,
+     or the "Read a tag" button) opens the camera just long enough
+     to take a still photo of the tag; the camera turns off again
+     the moment the still is grabbed, and the 7-digit PID is read
+     from that photo. The verdict — green banner + correct sound for
+     a skid on the report, red banner + error sound for a rejected
+     one — comes from the same checkPid path as typing and voice.
+     One tap decides: a photo with no readable number is not a
+     rejection, it just asks for another tap. */
+  if(handsFree) return; /* Hands-free is reading live — no tap reads */
+  if(tagReadBusy || !state.expected.length) return;
+  if(typeof Tesseract==="undefined"){ toast("Reader still loading — type the PID or use voice."); return; }
+  ensureAudio();
+  tagReadBusy=true; state.scanning=true;
+  var mySeq=++tagReadSeq;
+  setBanner("","Reading…","","Hold the tag flat, inside the frame.");
+  startCamera($("video2"), $("cammsg2"), $("cambox2")).then(function(ok){
+    if(mySeq!==tagReadSeq) return; /* step left / transfer switched mid-open */
+    if(!ok){ tagReadBusy=false; state.scanning=false; return; }
+    applyScanZoom();
+    startVoice(); /* voice input runs on this step too */
+    /* Let the stream deliver frames and the exposure settle, then
+       take the still — grabbing the very first frame reads a dark,
+       half-focused tag. */
+    var t0=Date.now();
+    (function settle(){
+      if(mySeq!==tagReadSeq) return;
+      var ready=$("video2").videoWidth>0 && (Date.now()-t0>=650);
+      if(ready || Date.now()-t0>3000){ snapTag(mySeq); return; }
+      setTimeout(settle,120);
+    })();
+  });
+}
+function snapTag(mySeq){
+  var c=grabCrop($("video2"), $("canvas2"));
+  stopCamera(); /* off again the moment the still is taken */
+  $("video2").style.transform="";
+  if(!c){
+    tagReadBusy=false; state.scanning=false;
+    setBanner("warn","COULDN'T READ","","The camera gave no picture — tap the camera screen to try again.");
+    showTagCamOff();
+    return;
+  }
+  $("cammsg2").classList.remove("hidden");
+  $("cammsg2").innerHTML="<div>Reading the photo…</div>";
+  ocrTagStill(c).then(function(pid){
+    if(mySeq!==tagReadSeq) return;
+    tagReadBusy=false; state.scanning=false;
+    if(pid){ checkPid(pid,"camera OCR"); }
+    else setBanner("warn","COULDN'T READ","","No 7-digit number in that photo — tap the camera screen to try again.");
+    showTagCamOff();
+  }).catch(function(){
+    if(mySeq!==tagReadSeq) return;
+    tagReadBusy=false; state.scanning=false;
+    setBanner("warn","COULDN'T READ","","That photo could not be read — tap the camera screen to try again.");
+    showTagCamOff();
+  });
+}
+$("btnScan").addEventListener("click",readOneTag);
+$("cambox2").addEventListener("click",function(){
+  /* Tapping the camera screen reads one tag. A tap while a read is
+     already running (or while the camera is briefly open for it)
+     does nothing — the read in progress finishes first. In
+     Hands-free mode the camera is already live and reading on its
+     own, so a tap does nothing at all. */
+  if(handsFree) return;
+  if(tagReadBusy) return;
+  if(stream && activeVideo===$("video2")) return;
+  readOneTag();
+});
+/* ---------------- Hands-free mode ----------------
+   A switch on Step 2, OFF by default — tap-to-read above stays the
+   default exactly as built. ON: the camera stays LIVE while Step 2
+   is open and reads tags automatically as they come into view (the
+   same grabCrop + ocrTagStill still-reader, run in a loop over the
+   live view — still OCR of the printed number, never the barcode).
+   Every verdict goes through checkPid, so it gets the banner, the
+   correct / error sound, the loaded / rejected lists and the
+   autosave — plus, only in this mode, the verdict SPOKEN aloud
+   (“Loaded” / “Not on this transfer” / “Already loaded”, kept
+   digit-free so the listening voice input can never mistake the
+   speech for a spoken PID). The shipper verifies by hearing, with
+   no hands on the phone and no paper report.
+   Guards against the loop re-firing on one tag standing in view:
+   after a verdict, that PID is held for 10s; a number that is NOT
+   on the report must be read identically twice in a row before it
+   is called rejected (a single flickery frame never rejects a
+   skid — a PID on the report is already strongly validated by
+   pidFromScanText and is checked at once). The camera runs ONLY
+   while Step 2 is open and the switch is on: turning the switch
+   off, leaving Step 2, switching or finishing a transfer all tear
+   it down (stopScanning calls teardownHandsFree), so it is never
+   recording while waiting outside loading. */
+var handsFree=false, hfSeq=0, hfTimer=null, hfBusy=false,
+    hfPendingPid="", hfPendingCount=0, hfHoldPid="", hfHoldUntil=0;
+function speak(text){
+  try{
+    if(!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel(); /* never queue a stale verdict behind an old one */
+    var u=new SpeechSynthesisUtterance(text);
+    u.volume=1; u.rate=1.05;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function syncHandsFreeUI(){
+  var b=$("btnHandsFree"); if(b) b.setAttribute("aria-checked", handsFree? "true":"false");
+  var bar=$("hfreeBar"); if(bar) bar.classList.toggle("on", handsFree);
+  var hint=$("hfreeHint");
+  if(hint) hint.textContent= handsFree
+    ? "ON — camera is live on this step only. Tags are read automatically and every verdict is spoken out loud. Turn it off and the camera goes off."
+    : "Off — tap-to-read. Turn it on and the camera stays live on this step, reads tags by itself, and speaks each verdict out loud.";
+  var bs=$("btnScan"); if(bs) bs.disabled=handsFree;
+}
+function teardownHandsFree(){
+  /* Stop the loop and the state, without touching the camera or the
+     message area — the caller decides those (stopScanning sets its
+     own tap-to-read message; stopHandsFree sets it too). */
+  handsFree=false; hfSeq++; hfBusy=false;
+  hfPendingPid=""; hfPendingCount=0; hfHoldPid=""; hfHoldUntil=0;
+  if(hfTimer){ clearTimeout(hfTimer); hfTimer=null; }
+  syncHandsFreeUI();
+}
+function startHandsFree(){
+  if(handsFree) return;
+  if(currentStep!==2 || !state.expected.length){ toast("Hands-free works on the Read step while loading"); return; }
+  if(typeof Tesseract==="undefined"){ toast("Reader still loading — try again in a moment"); return; }
+  ensureAudio();
+  handsFree=true; syncHandsFreeUI();
+  state.scanning=true;
+  var mySeq=++hfSeq;
+  setBanner("","HANDS-FREE ON","","Point the camera at each tag — every verdict is spoken out loud.");
+  /* The switch tap is the user gesture speech needs on iPhone —
+     this announcement primes it, and confirms the mode by ear. */
+  speak("Hands-free on");
+  startCamera($("video2"), $("cammsg2"), $("cambox2")).then(function(ok){
+    if(mySeq!==hfSeq || !handsFree) return;
+    if(!ok){
+      teardownHandsFree(); state.scanning=false;
+      setBanner("warn","CAMERA BLOCKED","","Hands-free needs the camera — allow it, or keep using tap-to-read.");
+      showTagCamOff();
+      return;
+    }
+    applyScanZoom();
+    startVoice(); /* voice input runs on this step too */
+    hfTimer=setTimeout(function(){ hfLoop(mySeq); },700);
+  });
+}
+function hfLoop(mySeq){
+  if(mySeq!==hfSeq || !handsFree || currentStep!==2) return;
+  if(!state.expected.length){ stopHandsFree(); return; }
+  if(hfBusy || !$("video2").videoWidth){
+    hfTimer=setTimeout(function(){ hfLoop(mySeq); },300); return;
+  }
+  var c=grabCrop($("video2"), $("canvas2"));
+  if(!c){ hfTimer=setTimeout(function(){ hfLoop(mySeq); },300); return; }
+  hfBusy=true;
+  ocrTagStill(c).then(function(pid){
+    hfBusy=false;
+    if(mySeq!==hfSeq || !handsFree) return;
+    hfHandlePid(pid);
+    hfTimer=setTimeout(function(){ hfLoop(mySeq); },200);
+  }).catch(function(){
+    hfBusy=false;
+    if(mySeq!==hfSeq || !handsFree) return;
+    hfTimer=setTimeout(function(){ hfLoop(mySeq); },400);
+  });
+}
+function hfHandlePid(pid){
+  if(!pid){ hfPendingPid=""; hfPendingCount=0; return; }
+  if(pid===hfHoldPid && Date.now()<hfHoldUntil) return; /* same tag still standing in view */
+  if(!findExpected(pid)){
+    if(pid===hfPendingPid) hfPendingCount++; else { hfPendingPid=pid; hfPendingCount=1; }
+    if(hfPendingCount<2) return;
+  }
+  hfPendingPid=""; hfPendingCount=0;
+  hfHoldPid=pid; hfHoldUntil=Date.now()+10000;
+  checkPid(pid,"camera OCR");
+}
+function stopHandsFree(){
+  var wasOn=handsFree || !!hfTimer;
+  teardownHandsFree();
+  if(!wasOn) return;
+  try{ if("speechSynthesis" in window) window.speechSynthesis.cancel(); }catch(e){}
+  if(!tagReadBusy){
+    state.scanning=false;
+    stopCamera();
+    $("video2").style.transform="";
+    if(currentStep===2){
+      setBanner("","Ready to read","","Tap the camera screen to read a tag, or turn Hands-free on.");
+      showTagCamOff();
+    }
+  }
+}
+$("btnHandsFree").addEventListener("click",function(){
+  if(handsFree) stopHandsFree(); else startHandsFree();
+});
+syncHandsFreeUI();
+
 function stopScanning(){
+  /* End any read in progress and leave the camera off: bump the
+     read sequence so a late OCR result from a photo taken on
+     another step / transfer is dropped, end Hands-free too (the
+     camera must never stay live off this step), stop voice, stop
+     camera. */
+  tagReadSeq++;
+  tagReadBusy=false;
   state.scanning=false;
+  teardownHandsFree();
+  try{ if("speechSynthesis" in window) window.speechSynthesis.cancel(); }catch(e){}
   stopVoice();
-  if(ocrTimer) clearInterval(ocrTimer);
   stopCamera();
   $("video2").style.transform="";
-  $("cammsg2").classList.remove("hidden"); $("cammsg2").innerHTML="<div>Stopped.</div>";
-  $("btnScan").classList.remove("hidden"); $("btnStopScan").classList.add("hidden");
+  $("cammsg2").classList.remove("hidden");
+  $("cammsg2").innerHTML="<div>Camera off — tap the camera screen to read a tag.</div>";
 }
-$("btnStopScan").addEventListener("click",stopScanning);
 $("btnTestOk").addEventListener("click",function(){ playCorrect(); toast("Correct sound"); });
 $("btnTestBad").addEventListener("click",function(){ playError(); toast("Error sound"); });
 $("btnCheckManual").addEventListener("click",function(){
@@ -2870,14 +3102,15 @@ $("btnCheckManual").addEventListener("click",function(){
 $("manualPid").addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); $("btnCheckManual").click(); } });
 
 /* ---------------- Voice input : say the skid ID ----------------
-   Runs automatically alongside scanning: while the Scan step is
-   scanning, the microphone listens continuously. A spoken 7-digit
+   Runs while the Read step is open — it does not need the camera,
+   which stays off between tags. The microphone listens
+   continuously. A spoken 7-digit
    PID — digits ("4848688", "484 8688") or digit words ("four eight
    four eight six eight eight") — is parsed, shown in the PID box,
    and checked through the same checkPid path as a scan, so a match
    plays the same correct sound and lands in the loaded list. The
-   recognizer auto-restarts whenever it ends while scanning is on;
-   leaving the step or tapping Stop ends it. */
+   recognizer auto-restarts whenever it ends while this step is
+   open; leaving the step ends it. */
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 var recog=null, voiceWanted=true, voiceActive=false, voiceRestartT=null;
 function setVoiceStatus(html){ var el=$("voiceStatus"); if(el) el.innerHTML=html; }
@@ -2921,7 +3154,7 @@ function startVoice(){
       };
       recog.onend=function(){
         voiceActive=false;
-        if(voiceWanted && state.scanning){
+        if(voiceWanted && currentStep===2){
           if(voiceRestartT) clearTimeout(voiceRestartT);
           voiceRestartT=setTimeout(function(){ startVoice(); },350);
         }
@@ -2946,8 +3179,8 @@ function syncVoiceBtn(){ var b=$("btnVoice"); if(b) b.textContent=voiceWanted? "
 $("btnVoice").addEventListener("click",function(){
   voiceWanted=!voiceWanted; syncVoiceBtn();
   if(voiceWanted){
-    if(state.scanning) startVoice();
-    else setVoiceStatus("Voice input on — it starts listening automatically when reading starts.");
+    if(currentStep===2) startVoice();
+    else setVoiceStatus("Voice input on — it listens while you are on the Read step.");
   } else {
     stopVoice();
     setVoiceStatus("Voice input off. Type the skid ID or point the camera at it.");
@@ -3075,7 +3308,7 @@ function download(name, content, type){
 $("btnDownloadReport").addEventListener("click",function(){
   var rec=shownRecord||currentRecord(false);
   var fname="transfer-verification-"+(rec.transfer||"report")+".txt";
-  download(fname, recordText(rec));
+  download(fname, resumableFileText(rec));
   shownSaveHandled=true;
   setSaveStatus("Downloaded as "+fname+" — it is in Downloads, NOT in CPM Files. Move it into CPM Files / WMS / "+(rec.transfer||"<transfer #>")+" / (create that folder inside WMS if it isn't there).");
   toast("Downloaded "+fname+" — in Downloads");
@@ -3089,25 +3322,222 @@ $("btnCopySummary").addEventListener("click",function(){
     navigator.clipboard.writeText(txt).then(function(){ toast("Summary copied"); },function(){ toast("Copy blocked — download the report instead"); });
   } else toast("Copy not available — download the report instead");
 });
-/* ---------------- Retain & resume an unfinished transfer ----------------
-   Save progress downloads the whole in-progress transfer (report rows +
-   which skids are already loaded). Picking that file under "Resume a
-   saved transfer" on the Report step restores everything after the app
-   is closed and re-run, so loading can continue where it stopped. */
-$("btnSaveProgress").addEventListener("click",function(){
-  var data={ transfer:state.transferNo, shipDate:state.shipDate, from:state.from, to:state.to,
-    savedAt:new Date().toISOString(), progress:true,
-    skids:state.expected.map(function(r){ return {pid:r.pid, bb:r.bb, qty:r.qty, loaded:r.loaded, loadedAt:r.loadedAt}; }),
-    rejected:state.rejected };
-  download("transfer-progress-"+(state.transferNo||"unsaved")+".json", JSON.stringify(data,null,2), "application/json");
-  toast("Progress saved — resume it from the Report step");
+/* ---------------- Autosave, retain & resume ----------------
+   AUTOSAVE: after EVERY skid verdict on Step 2 (loaded, already
+   loaded, or rejected), after entering Step 2, and when the page is
+   hidden (screen locked, app switched), autosaveProgress() rebuilds
+   the FULL transfer state — transfer number, ship date, warehouses,
+   every skid row with its loaded flag and load time, and the
+   rejected reads — in two forms:
+     • transfer-progress-<no>.json — the machine-readable progress
+       file (the format Resume has always accepted);
+     • transfer-<no>-autosave.txt — the same loaded list as readable
+       text with the full data embedded in a marked block at the
+       end, so the one file both OPENS as a readable list in Files
+       and RESUMES exactly, with no fragile text parsing.
+   Where a WMS folder has been picked (File System Access API,
+   desktop), both files are written straight into WMS/<no>/ on
+   every autosave — truly automatic, no tap. iPhone Safari has no
+   folder-writing API and no web page may write into Files silently,
+   so there the autosave is kept current in the app (it survives the
+   screen locking and unlocking — the page is not reloaded) and the
+   “Save autosave file” / “Save progress” buttons hand the latest
+   autosave .txt to the share sheet in one tap; the status line says
+   exactly that, never that a file reached Files when it did not.
+   The finished -loaded.txt file carries the same embedded block
+   (see resumableFileText), so it resumes exactly too; older finish
+   files without the block still resume through the text parser. */
+function cleanWh(v){ var x=String(v==null?"":v).trim(); return x==="—" ? "" : x; }
+function buildProgressData(){
+  return { app:"transfer", kind:"progress", version:2,
+    transfer:state.transferNo || ($("fTransfer").value||"").trim(),
+    shipDate:state.shipDate || ($("fShipDate").value||"").trim(),
+    from:cleanWh(state.from || ($("fFrom").value||"").trim()),
+    to:cleanWh(state.to || ($("fTo").value||"").trim()),
+    savedAt:new Date().toISOString(), progress:true, step:currentStep,
+    skids:state.expected.map(function(r){ return {pid:r.pid, bb:r.bb, qty:r.qty, loaded:!!r.loaded, loadedAt:r.loadedAt||""}; }),
+    rejected:state.rejected.map(function(r){ return {pid:r.pid, at:r.at, source:r.source||""}; }) };
+}
+function progressDataFromRecord(rec){
+  var skids=[];
+  (rec.loaded||[]).forEach(function(r){ skids.push({pid:r.pid, bb:r.bb||"", qty:r.qty||"", loaded:true, loadedAt:r.loadedAt||""}); });
+  (rec.missing||[]).forEach(function(r){ skids.push({pid:r.pid, bb:r.bb||"", qty:r.qty||"", loaded:false, loadedAt:""}); });
+  return { app:"transfer", kind:"progress", version:2,
+    transfer:rec.transfer||"", shipDate:rec.shipDate||"", from:cleanWh(rec.from), to:cleanWh(rec.to),
+    savedAt:new Date().toISOString(), progress:true, step:2, skids:skids,
+    rejected:(rec.rejected||[]).map(function(r){ return {pid:r.pid, at:r.at, source:r.source||""}; }) };
+}
+function embeddedBlock(data){
+  return "\n\n--- TRANSFER DATA — RESUME WITH THIS FILE ---\n"+JSON.stringify(data)+
+    "\n--- END TRANSFER DATA ---\nTo continue this transfer later: open Transfer from its link or home-screen icon, go to Step 1, and pick this file under “Resume a saved transfer”.\n";
+}
+function resumableFileText(rec){ return recordText(rec)+embeddedBlock(progressDataFromRecord(rec)); }
+function parseEmbeddedData(text){
+  var m=String(text||"").match(/--- TRANSFER DATA[^\n]*\n(\{[\s\S]*?\})\n--- END TRANSFER DATA ---/);
+  if(!m) return null;
+  try{ return normalizeProgressData(JSON.parse(m[1])); }catch(e){ return null; }
+}
+function normalizeProgressData(d){
+  /* Accept every file shape this app has ever saved: the progress
+     .json, the capture transfer-<no>.json (rows only, no loaded
+     flags), and the data parsed back out of a finished .txt report.
+     Returns one clean shape, or null when there is nothing to
+     resume. Field-name and type differences (transfer vs
+     transferNo, numeric qty, a "—" warehouse) are ironed out here
+     so a file saved by any version opens in this one. */
+  if(!d || typeof d!=="object") return null;
+  var skidsIn=d.skids || d.rows || d.expected || null;
+  if(!skidsIn || !skidsIn.length) return null;
+  var skids=[];
+  skidsIn.forEach(function(s){
+    if(!s) return;
+    var pid=String(s.pid!=null? s.pid : (s.id!=null? s.id : "")).replace(/\D/g,"");
+    if(!pid) return;
+    skids.push({ pid:pid, bb:String(s.bb!=null? s.bb : (s.bestBefore||"")).trim(),
+      qty:(s.qty==null? "" : String(s.qty).replace(/[^\d]/g,"")),
+      loaded:!!(s.loaded || s.isLoaded), loadedAt:s.loadedAt||"" });
+  });
+  if(!skids.length) return null;
+  var rej=[];
+  (d.rejected||[]).forEach(function(r){
+    if(r && r.pid) rej.push({ pid:String(r.pid).replace(/\D/g,""), at:r.at||"", source:r.source||"resumed file" });
+  });
+  return { transfer:String(d.transfer!=null? d.transfer : (d.transferNo!=null? d.transferNo : "")).trim(),
+    shipDate:String(d.shipDate||"").trim(),
+    from:cleanWh(d.from), to:cleanWh(d.to),
+    progress:!!(d.progress || d.kind==="progress" || skids.some(function(s){ return s.loaded; })),
+    skids:skids, rejected:rej };
+}
+function autosaveFileName(no){ return "transfer-"+(no||"unsaved")+"-autosave.txt"; }
+function progressFileName(no){ return "transfer-progress-"+(no||"unsaved")+".json"; }
+var lastAutosave=null;
+function setAutosaveStatus(msg){ var el=$("autosaveStatus"); if(el) el.textContent=msg; }
+function autosaveProgress(){
+  if(!state.expected.length) return;
+  var data=buildProgressData();
+  var txt=recordText(currentRecord(false))+embeddedBlock(data);
+  lastAutosave={ data:data, txt:txt, jsonTxt:JSON.stringify(data,null,2), at:nowTime(),
+    txtName:autosaveFileName(data.transfer), jsonName:progressFileName(data.transfer) };
+  var loadedN=data.skids.filter(function(s){ return s.loaded; }).length;
+  var no=data.transfer||"";
+  if(saveRoot && fsOK()){
+    setAutosaveStatus("Autosaving to WMS/"+(no||"…")+"/ … "+loadedN+" of "+data.skids.length+" loaded.");
+    Promise.all([
+      writeToTransferFolder(lastAutosave.txtName, txt, no),
+      writeToTransferFolder(lastAutosave.jsonName, lastAutosave.jsonTxt, no)
+    ]).then(function(r){
+      if(r.some(function(x){ return x; })) setAutosaveStatus("Autosaved to WMS/"+no+"/ at "+lastAutosave.at+" — "+loadedN+" of "+data.skids.length+" loaded. Both files resume from Step 1.");
+      else setAutosaveStatus("Autosaved in the app at "+lastAutosave.at+" — "+loadedN+" of "+data.skids.length+" loaded. The WMS folder write failed; tap “Save autosave file” to keep a copy in Files.");
+    });
+    return;
+  }
+  setAutosaveStatus("Autosaved in the app at "+lastAutosave.at+" — "+loadedN+" of "+data.skids.length+" loaded, all fields kept. This phone does not let a web page write into Files by itself: tap “Save autosave file” and Save to Files to keep the latest copy ("+lastAutosave.txtName+") in Files.");
+}
+function saveAutosaveFile(){
+  autosaveProgress();
+  if(!lastAutosave){ toast("Nothing to save yet — read the report and load a skid first"); return; }
+  var a=lastAutosave;
+  var f=null;
+  try{ f=new File([a.txt], a.txtName, {type:"text/plain"}); }catch(e){ f=null; }
+  if(f && navigator.share && navigator.canShare && navigator.canShare({files:[f]})){
+    navigator.share({files:[f], title:"Transfer "+(a.data.transfer||"")+" autosave"}).then(function(){
+      setAutosaveStatus("Autosave file shared at "+nowTime()+" — "+a.txtName+" is in Files only if you tapped “Save to Files”. Resume it any time from Step 1 → “Resume a saved transfer”.");
+      toast("Autosave file shared — resume it from Step 1");
+    }, function(){
+      download(a.txtName, a.txt);
+      setAutosaveStatus("Share closed — the autosave downloaded instead as "+a.txtName+" (Files → Downloads). Resume it from Step 1 → “Resume a saved transfer”.");
+      toast("Autosave downloaded instead — resume it from Step 1");
+    });
+    return;
+  }
+  download(a.txtName, a.txt);
+  setAutosaveStatus("Autosave downloaded as "+a.txtName+" at "+nowTime()+" — resume it from Step 1 → “Resume a saved transfer”.");
+  toast("Autosave file downloaded — resume it from Step 1");
+}
+$("btnSaveProgress").addEventListener("click",function(){ saveAutosaveFile(); });
+$("btnAutosaveFile").addEventListener("click",function(){ saveAutosaveFile(); });
+/* Locking the screen or switching apps hides the page: autosave at
+   that moment too, so the newest state is the one kept. Coming back
+   (unlock) re-renders the verify lists from the untouched in-memory
+   state — progress is exactly where it was left. */
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="hidden"){ autosaveProgress(); }
+  else if(currentStep===2 && state.expected.length){ renderVerify(); }
 });
+window.addEventListener("pagehide",function(){ autosaveProgress(); });
+/* Parse a finished report back into a resumable transfer. The finish
+   sheet's text (recordText) is the file the user actually ends up
+   holding in Files — transfer-…-loaded.txt — so Resume accepts it as
+   well as the progress .json: header facts, then ✓ rows under LOADED
+   (restored as loaded, with their time), ✗ rows under MISSING (back
+   to to-load) and the REJECTED SCANS list. Returns the same shape the
+   progress JSON uses, or null when the text is not a transfer report. */
+function parseLoadedReportText(text){
+  var t=String(text||"");
+  if(t.indexOf("TRANSFER")<0 || !/\d{7}/.test(t)) return null;
+  function grab(re){ var m=t.match(re); return m? m[1].trim() : ""; }
+  var out={ transfer:grab(/Transfer #:\s*(.+)/), shipDate:grab(/Ship date:\s*(.+)/),
+    from:grab(/From warehouse:\s*(.+)/), to:grab(/To warehouse:\s*(.+)/),
+    progress:true, skids:[], rejected:[] };
+  if(out.from==="—") out.from=""; if(out.to==="—") out.to="";
+  var section="";
+  t.split(/\r?\n/).forEach(function(line){
+    if(/^LOADED\s+\d+\s+OF\s+/i.test(line)) section="loaded";
+    else if(/^MISSING/i.test(line)) section="missing";
+    else if(/^REJECTED/i.test(line)) section="rejected";
+    else if(section==="loaded" || section==="missing"){
+      /* Robust row parse: find the 7-digit PID anywhere on the line,
+         then pull the load time and the case count out by their own
+         markers and treat whatever is left (minus the ✓/✗ and the
+         "BB" label) as the best-before — so a BB written with spaces
+         ("28 NOV 2026") survives whole instead of being cut to its
+         first word and swallowing the quantity, which is what the
+         old single-token regex did. */
+      var pm=line.match(/\b(\d{7})\b/);
+      if(pm){
+        var rest=line.slice(line.indexOf(pm[1])+pm[1].length);
+        var tm=rest.match(/at\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)/i);
+        var qm=rest.match(/(\d+)\s+cases/i);
+        var bb=rest.replace(/at\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/i," ")
+                   .replace(/\d+\s+cases/i," ")
+                   .replace(/^\s*[✓✗]\s*/,"").replace(/\bBB\b/i," ")
+                   .replace(/\s+/g," ").trim();
+        out.skids.push({ pid:pm[1], bb:bb, qty:qm? qm[1] : "",
+          loaded:section==="loaded", loadedAt:(section==="loaded" && tm)? tm[1].trim() : "" });
+      }
+    }else if(section==="rejected"){
+      var r=line.match(/^\s*[✗x]\s*(\d{7})\s+at\s+(.+)$/);
+      if(r) out.rejected.push({ pid:r[1], at:r[2].trim(), source:"resumed report" });
+    }
+  });
+  return out.skids.length? out : null;
+}
+function resumeStatus(msg){ var el=$("resumeStatus"); if(el) el.innerHTML=msg; }
 $("fileResume").addEventListener("change",function(e){
   var f=e.target.files && e.target.files[0]; if(!f) return;
   var rd=new FileReader();
   rd.onload=function(){
     try{
-      var data=JSON.parse(String(rd.result||""));
+      var raw=String(rd.result||"").replace(/^\uFEFF+/,"");
+      var data=null;
+      /* The app file itself is the trap in the screenshot: Transfer.html
+         in Files cannot be opened or resumed — say exactly that instead
+         of a generic failure. */
+      if(/^\s*<!doctype html/i.test(raw) || /<title>Transfer/i.test(raw)){
+        resumeStatus("<b>That is Transfer.html — the app itself.</b> iPhone Files cannot open it as an app. Close Files, open Transfer from its link or home-screen icon, then pick the <b>transfer-…-autosave.txt</b>, <b>transfer-progress-….json</b> or <b>transfer-…-loaded.txt</b> file here.");
+        toast("That's the app file — open Transfer from its link or icon instead");
+        e.target.value=""; return;
+      }
+      /* Three ways in, in order of exactness: (1) the embedded
+         TRANSFER DATA block the autosave and finish files now
+         carry — an exact restore; (2) a whole-file JSON (the
+         progress .json, or the capture transfer-<no>.json), run
+         through the normalizer so every saved shape is accepted;
+         (3) the legacy text parse for finished .txt reports saved
+         before the embedded block existed. */
+      data=parseEmbeddedData(raw);
+      if(!data){ try{ data=normalizeProgressData(JSON.parse(raw.trim())); }catch(je){ data=null; } }
+      if(!data){ var legacyData=parseLoadedReportText(raw); if(legacyData) data=normalizeProgressData(legacyData); }
       if(!data || !data.skids || !data.skids.length) throw new Error("bad file");
       stopCamera();
       /* Resume as its own open transfer: if a transfer with this
@@ -3141,14 +3571,25 @@ $("fileResume").addEventListener("change",function(e){
         setRows(state.expected.map(function(r){ return {pid:r.pid, bb:r.bb, qty:r.qty}; }));
         showStep(2); renderVerify();
         var done=state.expected.filter(function(r){ return r.loaded; }).length;
+        resumeStatus("<b>Resumed transfer "+esc(state.transferNo||"")+"</b> — "+done+" of "+state.expected.length+" skids already loaded. Loading continues on Step 2.");
         toast("Resumed — "+done+" of "+state.expected.length+" loaded");
       }else{
         setRows(data.skids);
+        resumeStatus("<b>Restored "+data.skids.length+" skids</b> from that file — check the rows, then tap <b>Start Loading</b>.");
         toast(data.skids.length+" skids restored");
       }
       var at2=getActive(); if(at2) captureFormToTransfer(at2);
+      autosaveProgress();
       renderTransferList();
-    }catch(err){ toast("That file could not be read"); }
+    }catch(err){
+      resumeStatus("<b>That file could not be resumed.</b> Pick the <b>transfer-…-autosave.txt</b> file, the <b>transfer-progress-….json</b> file from Save progress, or the finished <b>transfer-…-loaded.txt</b> report. Photos, PDFs and Transfer.html cannot be resumed here.");
+      toast("That file could not be resumed — pick the autosave .txt, the progress .json or the loaded .txt");
+    }
+    e.target.value="";
+  };
+  rd.onerror=function(){
+    resumeStatus("<b>That file could not be read.</b> Pick the <b>transfer-…-autosave.txt</b>, <b>transfer-progress-….json</b> or <b>transfer-…-loaded.txt</b> file saved by this app.");
+    toast("That file could not be read");
     e.target.value="";
   };
   rd.readAsText(f);
@@ -3194,14 +3635,14 @@ $("btnNew").addEventListener("click",function(){
       return;
     }
     if(mode==="folder"){
-      download(finishFileName(rec.transfer), recordText(rec));
-      writeToTransferFolder(finishFileName(rec.transfer), recordText(rec), rec.transfer).then(function(ok){
+      download(finishFileName(rec.transfer), resumableFileText(rec));
+      writeToTransferFolder(finishFileName(rec.transfer), resumableFileText(rec), rec.transfer).then(function(ok){
         toast(ok ? "Transfer "+(rec.transfer||"")+" saved into WMS/"+(rec.transfer||"")+"/ and closed"
                  : "Folder write failed — "+finishFileName(rec.transfer)+" is in Downloads; move it into CPM Files / WMS / "+(rec.transfer||"")+" /");
       });
       closeTransferById(act.id, false);
     }else{
-      download(finishFileName(rec.transfer), recordText(rec));
+      download(finishFileName(rec.transfer), resumableFileText(rec));
       closeTransferById(act.id, false);
       toast("Transfer "+(rec.transfer||"")+" closed — "+finishFileName(rec.transfer)+" downloaded to Downloads, not into CPM Files yet");
     }
@@ -3296,28 +3737,73 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
 </script>
 <script>
 /* ---------------- Keep the screen awake ----------------
-   While the app is open and on screen, hold a Screen Wake Lock so
-   the phone does not auto-lock mid-transfer. The browser releases
-   the lock itself when the page is hidden (app switched away, tab
-   closed), so re-acquire it whenever the page becomes visible
-   again. Browsers without the API (older Safari) just skip this —
-   no button, no message. */
+   Hold a Screen Wake Lock so the phone does not AUTO-lock while the
+   app is open. The old version requested the lock once at page load
+   and once on visibilitychange — on iPhone that first request is
+   commonly refused (no user gesture yet) and the system also drops
+   the lock on its own (share sheet, file picker, camera, low
+   battery), so the screen still locked by itself and nothing ever
+   retried. This version retries on every path back: page load,
+   visibilitychange back to visible (unlocking the phone and
+   returning), pageshow, window focus, every tap/click in the app,
+   automatically ~1s after the system releases the lock, and on a
+   20-second watchdog while the page is visible. The hero chip is
+   the visible state of the hold — green “Screen awake: ON” — and
+   tapping it retries by hand.
+   What no web page can do: stop the physical power button from
+   locking the phone. That lock is the iPhone itself. After an
+   unlock, this script re-acquires the hold and the app state was
+   never cleared, so the transfer picks up exactly where it left
+   off. Browsers with no Wake Lock API (older Safari, or the page
+   opened inside another app's viewer / from Files) get the honest
+   chip text and the Auto-Lock → Never instruction instead of a
+   silent failure. */
 (function(){
   "use strict";
-  if(!("wakeLock" in navigator)) return;
-  var lock=null, requesting=false;
+  var chip=document.getElementById("wakeChip");
+  function setChip(txt, on){
+    if(!chip) return;
+    chip.textContent=txt;
+    chip.classList.toggle("wake-on", !!on);
+  }
+  if(!("wakeLock" in navigator)){
+    setChip("Screen awake: not available here — set Auto-Lock to Never while loading", false);
+    if(chip) chip.addEventListener("click",function(){
+      setChip("Settings → Display & Brightness → Auto-Lock → Never (set it back after loading)", false);
+    });
+    return;
+  }
+  var lock=null, requesting=false, retryTimer=null;
+  function visible(){ return document.visibilityState==="visible"; }
   function requestLock(){
-    if(document.visibilityState!=="visible" || lock || requesting) return;
+    if(!visible() || lock || requesting) return;
     requesting=true;
     navigator.wakeLock.request("screen").then(function(l){
       requesting=false;
       lock=l;
-      lock.addEventListener("release",function(){ lock=null; });
-    }).catch(function(){ requesting=false; });
+      setChip("Screen awake: ON", true);
+      lock.addEventListener("release",function(){
+        lock=null;
+        setChip("Screen awake: OFF — tap to turn it back on", false);
+        if(visible()){
+          clearTimeout(retryTimer);
+          retryTimer=setTimeout(requestLock, 800);
+        }
+      });
+    }).catch(function(){
+      requesting=false;
+      if(!lock) setChip("Screen awake: OFF — tap to turn it on", false);
+    });
   }
-  document.addEventListener("visibilitychange",function(){
-    if(document.visibilityState==="visible") requestLock();
+  document.addEventListener("visibilitychange",function(){ if(visible()) requestLock(); });
+  window.addEventListener("pageshow",requestLock);
+  window.addEventListener("focus",requestLock);
+  ["pointerdown","touchend","click"].forEach(function(ev){
+    document.addEventListener(ev,requestLock,{passive:true});
   });
+  if(chip) chip.addEventListener("click",function(){ requestLock(); });
+  setInterval(function(){ if(visible() && !lock) requestLock(); },20000);
+  setChip("Screen awake: turning on…", false);
   requestLock();
 })();
 </script>
