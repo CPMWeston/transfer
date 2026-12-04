@@ -124,6 +124,18 @@
   .installbar .btn{min-height:48px;padding:8px 16px;font-size:22px;flex:none}
   .installbar .x{appearance:none;border:none;background:transparent;color:var(--ink2);font-size:28px;line-height:1;
     cursor:pointer;padding:6px 4px;min-height:44px;min-width:36px;flex:none}
+  .installbar .qbtn{appearance:none;width:44px;height:44px;min-height:44px;border-radius:999px;flex:none;
+    border:2px solid var(--ink2);background:var(--surface);color:var(--ink);font-size:26px;font-weight:800;
+    cursor:pointer;line-height:1;display:grid;place-items:center;padding:0;font-family:inherit}
+  .installbar .qbtn:active{transform:translateY(1px)}
+  /* Home-shortcut instructions popup — hidden until the install
+     bar's circled "?" is tapped; holds ONLY the shortcut steps */
+  .shortcut-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:61;
+    display:flex;align-items:flex-start;justify-content:center;padding:14px 10px}
+  .shortcut-sheet{background:var(--surface);color:var(--ink);border-radius:16px;box-shadow:var(--shadow);
+    max-width:520px;width:100%;padding:16px}
+  .shortcut-sheet p{font-size:22px;line-height:1.4;margin:0}
+  .shortcut-sheet .btn{margin-top:14px;width:100%}
 
   /* Panels */
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
@@ -429,9 +441,19 @@
        the app already runs installed (standalone) -->
   <div class="installbar hidden" id="installBar">
     <img src="data:image/png;base64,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" alt="" />
-    <div class="txt"><b>Install Transfer</b><span id="installHint">Add it to your home screen — full screen, own icon, no browser bar.</span></div>
+    <div class="txt"><b>Add Transfer Verification to Home Shortcut</b></div>
     <button class="btn primary hidden" id="btnInstall" type="button">Install</button>
+    <button class="qbtn" id="btnInstallGuide" type="button" aria-label="Show home shortcut instructions" aria-expanded="false">?</button>
     <button class="x" id="btnInstallDismiss" type="button" aria-label="Dismiss install bar">×</button>
+  </div>
+
+  <!-- Home-shortcut instructions popup: stays hidden until the
+       install bar's circled "?" is tapped; shows ONLY these steps -->
+  <div class="shortcut-overlay hidden" id="shortcutPopup" role="dialog" aria-modal="true" aria-label="How to add the home shortcut">
+    <div class="shortcut-sheet">
+      <p id="installHint">In Safari: tap Share, then “Add to Home Screen”. In Chrome on iPhone: tap •••, then “Add to Home Screen”. In Chrome on Android: tap ⋮, then “Add to Home screen”. It opens full screen with its own icon.</p>
+      <button class="btn primary" id="btnShortcutClose" type="button">Close</button>
+    </div>
   </div>
 
   <!-- ============ OPEN TRANSFERS ============ -->
@@ -675,7 +697,7 @@
       <div class="farrow" aria-hidden="true">↓</div>
       <div class="fnode">
         <h4>Step 2 — Read the skid IDs (Start Loading)</h4>
-        <p>Tap the camera screen to read <b>one tag at a time</b> — or turn on <b>Hands-free</b> and it reads tags automatically and <b>speaks the verdict</b>. Typing and voice input also work.</p>
+        <p>Tap the camera screen to read <b>one tag at a time</b> — or turn on <b>Hands-free</b> and it reads tags automatically and <b>speaks the verdict</b>. Typing and voice input also work. Saying a skid ID by voice? <b>Say each digit one at a time</b>, slowly and clearly — <b>4847351</b> is spoken as <b>“four eight four seven three five one”</b>, so the app recognizes the pallet ID.</p>
         <div class="fverdicts"><span class="vok">Loaded</span><span class="vbad">Not on this transfer</span><span class="vwarn">Already loaded</span></div>
         <p>Progress <b>autosaves after every skid</b>.</p>
       </div>
@@ -713,7 +735,7 @@
       <li><b>Hands-free mode — no hands, no paper.</b> Turn the <b>Hands-free</b> switch on and put the phone where it can see the tags (pocket, mount, lanyard — keep the volume up). The camera stays live <b>only while this step is open and Hands-free is on</b>, and reads each tag by itself as it comes into view — no tap per tag. Every verdict is played as a sound <b>and spoken out loud</b>: <b>“Loaded”</b> means the skid is on this transfer and is marked loaded; <b>“Not on this transfer”</b> means do not load it; <b>“Already loaded”</b> means that tag was already counted. You verify by hearing it — you never have to look at the phone or check the paper report. Turn Hands-free off, or leave this step, and the camera goes off at once; with Hands-free off, tap-to-read works exactly as above.</li>
       <li><b>Green banner + correct sound</b> = the skid is on this report and is now marked loaded. <b>Red banner + error sound</b> = rejected — that skid is not on this transfer. Every read lands in the <b>Loaded</b>, <b>To load</b>, or <b>Rejected</b> list.</li>
       <li>Tag too small or too far? Use the zoom. Keep the tag flat and inside the frame.</li>
-      <li>You can also <b>type the PID</b> and tap <b>Check</b>, or <b>say the 7-digit number out loud</b> — voice input listens while you are on this step (the <b>Voice</b> button turns it off).</li>
+      <li>You can also <b>type the PID</b> and tap <b>Check</b>, or <b>say the 7-digit number out loud</b> — voice input listens while you are on this step (the <b>Voice</b> button turns it off). When you say a skid ID by voice, <b>say each digit one at a time, slowly and clearly</b>, so the app recognizes the pallet ID — for example, <b>4847351</b> is spoken as <b>“four eight four seven three five one”</b>.</li>
       <li><b>Test ✓</b> and <b>Test ✗</b> play the two sounds so you know them before you start. Sounds play at maximum — keep the phone volume up too.</li>
     </ol>
 
@@ -742,7 +764,7 @@
     <ul>
       <li>Everything stays on <b>your own phone</b>. Files save into your Files app — nothing is uploaded anywhere, and anyone else using the app on their phone gets their own separate copy and files.</li>
       <li>Allow <b>camera</b> access when the phone asks (and the <b>microphone</b>, if you want voice input).</li>
-      <li>Use the <b>Install</b> bar at the top to add Transfer to your home screen — it opens full screen, with its own icon and no browser bar.</li>
+      <li>Use the <b>Add Transfer Verification to Home Shortcut</b> bar at the top to add Transfer Verification to your home screen — it opens full screen, with its own icon and no browser bar. In Safari: tap Share, then “Add to Home Screen”. In Google Chrome on iPhone: tap the ••• menu, then “Add to Home Screen”. In Chrome on Android: tap the ⋮ menu, then “Add to Home screen”.</li>
     </ul>
 
     <h3>Copyright &amp; ownership</h3>
@@ -4070,10 +4092,12 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
 /* ---------------- Install from the home screen ----------------
    Android / desktop Chrome: the browser fires beforeinstallprompt —
    the Install button in the bar then shows the menu steps to install.
-   iPhone / iPad Safari has no prompt: the bar spells out the steps
-   (Share → Add to Home Screen); the apple-touch-icon and the
-   apple-mobile-web-app-* tags in the head are what make the installed
-   icon open full screen with no browser bar.
+   iPhone / iPad Safari has no prompt. Either way the bar itself shows
+   only the title: the home-shortcut steps (Share → Add to Home Screen)
+   live in a small popup that opens only when the bar's circled "?" is
+   tapped. The apple-touch-icon and the apple-mobile-web-app-* tags in
+   the head are what make the installed icon open full screen with no
+   browser bar.
    The bar hides itself for good (this session) once the app runs
    standalone, and after a successful install. */
 (function(){
@@ -4082,6 +4106,10 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
   if(!bar) return;
   var btn=document.getElementById("btnInstall");
   var hint=document.getElementById("installHint");
+  var popup=document.getElementById("shortcutPopup");
+  var qbtn=document.getElementById("btnInstallGuide");
+  function showPopup(){ popup.classList.remove("hidden"); qbtn.setAttribute("aria-expanded","true"); }
+  function hidePopup(){ popup.classList.add("hidden"); qbtn.setAttribute("aria-expanded","false"); }
   var standalone=(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
     || window.navigator.standalone===true;
   if(standalone) return; /* already installed — nothing to show */
@@ -4090,25 +4118,36 @@ cameraGranted().then(function(g){ if(g) openReportCamera(); });
   var isIOS=/iphone|ipad|ipod/i.test(ua) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
 
   if(isIOS){
-    hint.textContent="In Safari: tap Share, then \u201CAdd to Home Screen\u201D. It opens full screen with its own icon.";
+    hint.textContent="In Safari: tap Share, then \u201CAdd to Home Screen\u201D. In Chrome on iPhone: tap \u2022\u2022\u2022, then \u201CAdd to Home Screen\u201D. In Chrome on Android: tap \u22EE, then \u201CAdd to Home screen\u201D. It opens full screen with its own icon.";
   } else {
-    hint.textContent="Add it to your home screen \u2014 full screen, own icon, no browser bar.";
+    hint.textContent="In Safari: tap Share, then \u201CAdd to Home Screen\u201D. In Chrome on iPhone: tap \u2022\u2022\u2022, then \u201CAdd to Home Screen\u201D. In Chrome on Android: tap \u22EE, then \u201CAdd to Home screen\u201D. It opens full screen with its own icon.";
   }
   bar.classList.remove("hidden");
 
   window.addEventListener("beforeinstallprompt",function(e){
     e.preventDefault();
     btn.classList.remove("hidden");
-    hint.textContent="Add it to your home screen \u2014 full screen, own icon, no browser bar.";
+    hint.textContent="In Safari: tap Share, then \u201CAdd to Home Screen\u201D. In Chrome on iPhone: tap \u2022\u2022\u2022, then \u201CAdd to Home Screen\u201D. In Chrome on Android: tap \u22EE, then \u201CAdd to Home screen\u201D. It opens full screen with its own icon.";
   });
   btn.addEventListener("click",function(){
     /* In-page install steps: the browser's own install action lives
-       in its menu, so the button spells out where to tap. */
-    hint.textContent="In Chrome: tap the menu (three dots, top right), then \u201CInstall app\u201D or \u201CAdd to Home screen\u201D. It gets its own icon and opens full screen.";
+       in its menu, so the button opens the popup that spells out
+       where to tap. */
+    hint.textContent="In Chrome on iPhone: tap \u2022\u2022\u2022, then \u201CAdd to Home Screen\u201D. In Chrome on Android: tap \u22EE, then \u201CAdd to Home screen\u201D. In Safari: tap Share, then \u201CAdd to Home Screen\u201D. It gets its own icon and opens full screen.";
+    showPopup();
   });
-  window.addEventListener("appinstalled",function(){ bar.classList.add("hidden"); });
+  /* The circled "?" on the bar toggles the shortcut-steps popup;
+     the popup's Close button and a tap on the dimmed backdrop
+     hide it again. */
+  qbtn.addEventListener("click",function(){
+    if(popup.classList.contains("hidden")) showPopup(); else hidePopup();
+  });
+  document.getElementById("btnShortcutClose").addEventListener("click",hidePopup);
+  popup.addEventListener("click",function(e){ if(e.target===popup) hidePopup(); });
+  window.addEventListener("appinstalled",function(){ bar.classList.add("hidden"); hidePopup(); });
   document.getElementById("btnInstallDismiss").addEventListener("click",function(){
     bar.classList.add("hidden");
+    hidePopup();
   });
 
   if("serviceWorker" in navigator){
