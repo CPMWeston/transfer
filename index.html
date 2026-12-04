@@ -312,6 +312,24 @@
   .guide-sheet ol,.guide-sheet ul{margin:4px 0;padding-left:28px}
   .guide-sheet li{margin:5px 0}
   .guide-sheet .gclose{margin-top:16px;width:100%}
+  /* Process flow chart at the top of the guide: connected step boxes
+     with arrows, stacked so it reads top to bottom at phone width. */
+  .flow{display:flex;flex-direction:column;align-items:stretch;margin:10px 0 2px}
+  .flow .fnode{border:2px solid var(--line);border-radius:14px;background:var(--surface2);padding:10px 12px}
+  .flow .fnode h4{margin:0 0 3px;font-size:24px;font-weight:800}
+  .flow .fnode p{font-size:21px;line-height:1.38;margin:2px 0}
+  .flow .fstart,.flow .fdone{align-self:center;border-radius:999px;padding:7px 26px;font-size:22px;font-weight:900;
+    letter-spacing:.1em;text-align:center}
+  .flow .fstart{background:var(--accent);border:2px solid var(--accent);color:var(--accent-ink)}
+  .flow .fdone{background:var(--ok);border:2px solid var(--ok);color:#fff}
+  .flow .farrow{align-self:center;font-size:26px;line-height:1;font-weight:900;color:var(--accent);padding:4px 0}
+  .flow .fverdicts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .flow .fverdicts span{font-size:19px;font-weight:800;border-radius:999px;padding:3px 11px;
+    border:1px solid var(--line);background:var(--surface)}
+  .flow .fverdicts .vok{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+  .flow .fverdicts .vbad{border-color:var(--red);color:var(--red);background:var(--red-soft)}
+  .flow .fverdicts .vwarn{border-color:var(--amber);color:var(--amber);background:var(--amber-soft)}
+  .flow .fresume{border-style:dashed;border-color:var(--amber);background:var(--amber-soft)}
   .flash{animation:flash .5s}
   @keyframes flash{0%{box-shadow:0 0 0 6px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 
@@ -644,6 +662,36 @@
   <div class="guide-sheet">
     <h2 id="guideTitle">User guide</h2>
     <p>Transfer checks a shipping report against the skids you actually load. Work through the three steps: capture the report, read each skid tag as it goes on the trailer, then finish and file the list.</p>
+
+    <h3>Process flow — start to finish</h3>
+    <div class="flow" role="img" aria-label="Process flow: Start, then Step 1 capture the report, Step 2 read the skid IDs, Step 3 finish and save, then Done. If you stop halfway, resume later from the saved file and it picks up on Step 2.">
+      <div class="fstart">START</div>
+      <div class="farrow" aria-hidden="true">↓</div>
+      <div class="fnode">
+        <h4>Step 1 — Capture the report</h4>
+        <p>Tap the live camera screen to photograph the report. For a long report, tap <b>4 times, top to bottom</b> — the 4th tap merges the close-up sections and reads them by OCR automatically. Or pick a <b>photo or PDF</b> instead.</p>
+        <p>Then check the <b>transfer number, ship date and warehouses</b>, and set <b>Door, Reefer and Trailer</b>.</p>
+      </div>
+      <div class="farrow" aria-hidden="true">↓</div>
+      <div class="fnode">
+        <h4>Step 2 — Read the skid IDs (Start Loading)</h4>
+        <p>Tap the camera screen to read <b>one tag at a time</b> — or turn on <b>Hands-free</b> and it reads tags automatically and <b>speaks the verdict</b>. Typing and voice input also work.</p>
+        <div class="fverdicts"><span class="vok">Loaded</span><span class="vbad">Not on this transfer</span><span class="vwarn">Already loaded</span></div>
+        <p>Progress <b>autosaves after every skid</b>.</p>
+      </div>
+      <div class="farrow" aria-hidden="true">↓</div>
+      <div class="fnode">
+        <h4>Step 3 — Finish &amp; save</h4>
+        <p>Check the summary, then <b>Save to CPM Files / WMS</b> through the share sheet: <b>Save to Files → CPM Files → WMS → the transfer-number folder</b>. Then tap <b>Finish &amp; close this transfer</b>.</p>
+      </div>
+      <div class="farrow" aria-hidden="true">↓</div>
+      <div class="fnode fresume">
+        <h4>Stopped halfway?</h4>
+        <p>Resume later from the saved <b>.txt</b> or <b>.json</b> file — it picks up on <b>Step 2</b>.</p>
+      </div>
+      <div class="farrow" aria-hidden="true">↓</div>
+      <div class="fdone">DONE</div>
+    </div>
 
     <h3>Header — door, trailer, reefer &amp; loading totals</h3>
     <p>The header under <b>TRANSFER VERIFICATION</b> holds the dock details for the transfer on screen. The <b>transfer number</b> shows big on one line under the <b>Transfer</b> chip, on the left — it reads <b>—</b> until a report is read. Type the dock numbers straight into their chips at the top — the values sit right-aligned in each chip. <b>Door</b> takes a 2-digit number, <b>Trailer</b> a 3-digit number, and <b>Reefer</b> a 2-digit number with <b>°F</b> always shown after it (type just the digits, the °F is already there). They stay visible on every step, belong to that transfer only, and are saved with it (autosave, resume and the finished file all carry them, and the Finish sheet shows them).</p>
